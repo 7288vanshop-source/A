@@ -302,7 +302,7 @@ export function RacingHud({
             </div>
           </>
         ) : (
-          <div className="w-full flex items-center justify-center text-[11px] font-mono text-slate-200/80 tracking-wider drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+          <div className="w-full mb-6 flex items-center justify-center text-[11px] font-mono text-slate-200/80 tracking-wider drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
             A/D or ◀/▶ Steer · S Brake · Shift Drift · Space Nitro · V Camera · Esc Pause
           </div>
         )}

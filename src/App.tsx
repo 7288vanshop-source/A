@@ -121,7 +121,7 @@ export default function App() {
 
   const creditBadge = (
     <div
-      className="pointer-events-none fixed bottom-2.5 right-3 z-[90] px-2.5 py-1 bg-[rgba(5,8,15,0.58)] border border-white/10 text-[10px] font-mono tracking-wider text-slate-200/90 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]"
+      className="pointer-events-none fixed bottom-2.5 left-1/2 -translate-x-1/2 z-[90] px-2.5 py-1 bg-[rgba(5,8,15,0.58)] border border-white/10 text-[10px] font-mono tracking-wider text-slate-200/90 whitespace-nowrap drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]"
       aria-label="Credit: Made by Vansh Gupta"
     >
       Made by <span className="text-amber-400 font-semibold">Vansh Gupta</span>
