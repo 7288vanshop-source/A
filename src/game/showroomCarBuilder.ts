@@ -60,21 +60,21 @@ export function buildShowroomCar(car: CarEntry): ShowroomCarBuild {
   rr.position.set(wheelX, wr * 1.04, wheelZRear);
   root.add(rr);
 
-  // Ground contact shadow
+  // Ground contact shadow matching the exact lofted body footprint
   const shTex = createShadowTex();
   texs.push(shTex);
-  const shGeo = new THREE.PlaneGeometry(W * 1.48, L * 1.32);
+  const shGeo = new THREE.PlaneGeometry(W * 1.58, L * 1.32);
   shGeo.rotateX(-Math.PI / 2);
   const shMat = new THREE.MeshBasicMaterial({
     map: shTex,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.8,
     depthWrite: false,
   });
   geos.push(shGeo);
   mats.push(shMat);
   const shadow = new THREE.Mesh(shGeo, shMat);
-  shadow.position.y = 0.015;
+  shadow.position.y = 0.02;
   root.add(shadow);
 
   return {

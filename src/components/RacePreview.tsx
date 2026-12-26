@@ -41,11 +41,11 @@ export function RacePreview({
   const totalDistanceKm = ((summary.stats.lengthMeters * laps) / 1000).toFixed(2);
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-[#060a12] animate-page-enter overflow-y-auto lg:overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col bg-[#060a12] animate-page-enter overflow-y-auto lg:overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
       {/* Main Split Preview Content */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 p-4 md:p-5 overflow-hidden">
+      <div data-ls="preview-grid" className="flex-1 min-h-0 grid grid-cols-1 landscape:grid-cols-2 lg:grid-cols-2 gap-3 sm:gap-4 p-3 sm:p-4 md:p-5 [@media(max-height:500px)]:p-2.5 [@media(max-height:500px)]:gap-2.5 landscape:overflow-hidden lg:overflow-hidden">
         {/* LEFT: Selected Vehicle Preview */}
-        <section className="flex flex-col bg-[rgba(10,15,26,0.92)] border border-white/15 overflow-hidden min-h-[300px]">
+        <section data-ls="preview-card" className="flex flex-col bg-[rgba(10,15,26,0.92)] border border-white/15 overflow-hidden min-h-[210px] [@media(max-height:500px)]:min-h-0">
           <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-16 h-10 shrink-0 overflow-hidden border border-white/15 bg-slate-950">
@@ -108,7 +108,7 @@ export function RacePreview({
         </section>
 
         {/* RIGHT: Selected Track Preview + Minimap + Race Conditions */}
-        <section className="flex flex-col bg-[rgba(10,15,26,0.92)] border border-white/15 overflow-hidden min-h-[300px]">
+        <section data-ls="preview-card" className="flex flex-col bg-[rgba(10,15,26,0.92)] border border-white/15 overflow-hidden min-h-[210px] [@media(max-height:500px)]:min-h-0">
           <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-[10px] font-mono tracking-widest uppercase text-cyan-400">
@@ -176,7 +176,7 @@ export function RacePreview({
       </div>
 
       {/* Bottom Launch Bar */}
-      <div className="border-t border-white/15 bg-[rgba(5,9,17,0.97)] px-4 md:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div data-ls="preview-bar" className="shrink-0 border-t border-white/15 bg-[rgba(5,9,17,0.97)] px-3 sm:px-4 md:px-6 pt-2.5 sm:pt-3.5 pb-7 sm:pb-8 [@media(max-height:500px)]:py-2 [@media(max-height:500px)]:pb-6 flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"

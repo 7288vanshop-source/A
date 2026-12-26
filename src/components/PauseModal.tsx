@@ -21,8 +21,8 @@ export function PauseModal({
   onBackToMenu,
 }: PauseModalProps) {
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[rgba(4,7,14,0.72)] p-4">
-      <div className="w-full max-w-sm bg-[rgba(10,16,28,0.95)] border border-white/20 p-6 flex flex-col gap-5">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[rgba(4,7,14,0.72)] p-3 sm:p-4">
+      <div className="w-full max-w-sm bg-[rgba(10,16,28,0.95)] border border-white/20 p-4 sm:p-6 flex flex-col gap-3.5 sm:gap-5 max-h-[90dvh] overflow-y-auto">
         <div>
           <div className="text-[10px] font-mono tracking-widest text-amber-400 uppercase">
             Race Paused

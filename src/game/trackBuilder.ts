@@ -432,7 +432,7 @@ export function buildTrackScene(track: TrackSpec, maxAniso: number): BuiltTrackR
     return a;
   };
 
-  const isEnhanced = track.id !== 'neo-tokyo-expressway';
+  const isEnhanced = true;
 
   // --- 1. Sky Dome + Sun / Moon ---
   const skyTex = trackTex(
@@ -624,13 +624,49 @@ export function buildTrackScene(track: TrackSpec, maxAniso: number): BuiltTrackR
       new THREE.MeshStandardMaterial({
         map: roadTex,
         roughnessMap: roadRough,
-        roughness: 0.9,
-        metalness: track.roadSurface === 'wet-asphalt' || track.roadSurface === 'composite' ? 0.35 : 0.1,
+        bumpMap: roadRough,
+        bumpScale: 0.045,
+        roughness: track.roadSurface === 'wet-asphalt' ? 0.62 : 0.86,
+        metalness: track.roadSurface === 'wet-asphalt' || track.roadSurface === 'composite' ? 0.42 : 0.14,
       })
     )
   );
   roadMesh.receiveShadow = true;
   group.add(roadMesh);
+
+  // Glossy reflective rainwater puddle patches on wet asphalt tracks
+  if (track.roadSurface === 'wet-asphalt') {
+    const puddleCount = 56;
+    const puddleGeo = trackGeo(new THREE.CircleGeometry(1, 14));
+    puddleGeo.rotateX(-Math.PI / 2);
+    const puddleMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: track.palette.hemiSky,
+        roughness: 0.04,
+        metalness: 0.92,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      })
+    );
+    const puddleInst = new THREE.InstancedMesh(puddleGeo, puddleMat, puddleCount);
+    const pd = new THREE.Object3D();
+    for (let i = 0; i < puddleCount; i++) {
+      const f = frames[(i * 9 + 4) % frames.length];
+      const lat = (Math.sin(i * 4.7) * 0.62) * (hw - 2.2);
+      pd.position.copy(f.pos).addScaledVector(f.right, lat).addScaledVector(f.up, 0.025);
+      pd.up.copy(f.up);
+      pd.lookAt(pd.position.clone().add(f.tan));
+      pd.rotateX(-Math.PI / 2);
+      pd.scale.set(2.2 + (i % 4) * 1.1, 1, 3.6 + (i % 3) * 1.8);
+      pd.updateMatrix();
+      puddleInst.setMatrixAt(i, pd.matrix);
+    }
+    puddleInst.computeBoundingSphere();
+    group.add(puddleInst);
+  }
 
   const curbTex = trackTex(createCurbTexture(track.palette.accent, '#e2e8f0', maxAniso));
   const curbGeo = trackGeo(new THREE.BufferGeometry());

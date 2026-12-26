@@ -1,6 +1,9 @@
-export type CarCategory = 'Street' | 'GT3' | 'Supercar' | 'Hypercar' | 'Prototype';
+export type CarCategory = 'Street' | 'GT3' | 'Supercar' | 'Hypercar' | 'Prototype' | 'GOD';
 
 export type CarBodyStyle = 'coupe' | 'gt' | 'wedge' | 'hyper' | 'proto';
+
+export type WheelStyleOption = '5spoke' | 'mesh' | 'turbine' | 'deepdish' | 'aerodisc';
+export type SpoilerStyleOption = 'none' | 'lip' | 'gt' | 'swan' | 'formula';
 
 export interface CarRatings {
   topSpeed: number; // 0..100
@@ -39,6 +42,11 @@ export interface CarVisualProfile {
   lowerAccentColor?: string;
   paintFinish?: 'gloss' | 'matte' | 'chrome';
   useCustomPaint?: boolean;
+  headlightColor?: string;
+  underglowColor?: string;
+  wheelStyle?: WheelStyleOption;
+  spoilerStyle?: SpoilerStyleOption;
+  isGodCar?: boolean;
 }
 
 export interface CarEntry {
@@ -47,8 +55,11 @@ export interface CarEntry {
   name: string;
   year: number;
   category: CarCategory;
-  classCode: 'D' | 'C' | 'B' | 'A' | 'S';
+  classCode: 'D' | 'C' | 'B' | 'A' | 'S' | 'GOD';
   rank: number;
+  price: number;
+  starterOwned?: boolean;
+  requiresCode?: boolean;
   imageUrl: string;
   description: string;
   ratings: CarRatings;

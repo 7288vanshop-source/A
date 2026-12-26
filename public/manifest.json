@@ -1,0 +1,9 @@
+{
+  "name": "Project Velocity",
+  "short_name": "Velocity",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#05080f",
+  "theme_color": "#05080f"
+}

@@ -1,0 +1,1163 @@
+Below is everything you need to copy the exact 3D design of all 22 cars into another Three.js game:
+Shared Car Types (carTypes.ts)
+Car-Only Procedural Textures (carTextures.ts)
+Exact 3D Car Builder (carBuilder.ts)
+All 22 Exact Car Definitions (cars.ts)
+Copy-Paste Prompt for Each of the 22 Cars
+1. Shared Car Types (carTypes.ts)
+Ts
+export type CarArchetype =
+  | 'wedge'
+  | 'aero'
+  | 'hyper'
+  | 'gt'
+  | 'muscle'
+  | 'formula'
+  | 'jdm'
+  | 'ev';
+
+export type EngineSoundType =
+  | 'v12'
+  | 'v8'
+  | 'v10'
+  | 'w16'
+  | 'i6'
+  | 'flat6'
+  | 'rotary'
+  | 'formula'
+  | 'ev';
+
+export type PaintFinish = 'gloss' | 'metallic' | 'pearl' | 'matte' | 'chrome';
+export type WheelStyle = '5spoke' | 'mesh' | 'turbine' | 'deepdish' | 'aerodisc';
+export type SpoilerStyle = 'none' | 'lip' | 'gt' | 'swan' | 'formula';
+export type BodyKitStyle = 'stock' | 'street' | 'track' | 'widebody';
+
+export interface CarCustomization {
+  color: string;
+  secondaryColor: string;
+  finish: PaintFinish;
+  wheelStyle: WheelStyle;
+  wheelColor: string;
+  spoiler: SpoilerStyle;
+  bodyKit: BodyKitStyle;
+  neonColor: string;
+}
+
+export interface CarDefinition {
+  id: string;
+  name: string;
+  brand: string;
+  category: string;
+  year: number;
+  archetype: CarArchetype;
+  soundType: EngineSoundType;
+  price: number;
+  starterUnlocked?: boolean;
+  defaultColor: string;
+  defaultSecondary: string;
+  defaultSpoiler: SpoilerStyle;
+  defaultWheels: WheelStyle;
+  stats: {
+    topSpeed: number;
+    acceleration: number;
+    handling: number;
+    braking: number;
+  };
+  nitroPower?: number;
+  gears: number;
+  redlineRpm: number;
+  dimensions: {
+    length: number;
+    width: number;
+    height: number;
+    wheelbase: number;
+    wheelRadius: number;
+    cabinLength: number;
+    cabinOffset: number;
+    hoodSlope: number;
+  };
+  drivetrain: 'RWD' | 'AWD';
+}
+2. Car-Only Procedural Textures (carTextures.ts)
+Ts
+import * as THREE from 'three';
+
+export interface CarTexturePack {
+  carbonMap: THREE.CanvasTexture;
+  contactShadowMap: THREE.CanvasTexture;
+  neonGlowMap: THREE.CanvasTexture;
+  headlightBeamMap: THREE.CanvasTexture;
+  showroomEnvMap: THREE.CanvasTexture;
+  dispose: () => void;
+}
+
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext('2d')!];
+}
+
+function configureTexture(
+  canvas: HTMLCanvasElement,
+  anisotropy: number,
+  isColor: boolean,
+  repeatX = 1,
+  repeatY = 1,
+  wrap: THREE.Wrapping = THREE.RepeatWrapping
+): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.wrapS = wrap;
+  tex.wrapT = wrap;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = anisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createCarTextures(renderer: THREE.WebGLRenderer): CarTexturePack {
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const all: THREE.Texture[] = [];
+  const reg = <T extends THREE.Texture>(t: T): T => {
+    all.push(t);
+    return t;
+  };
+
+  // Twill Carbon Fiber Weave
+  const [cfc, cfctx] = makeCanvas(128, 128);
+  cfctx.fillStyle = '#11141a';
+  cfctx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 8) {
+    for (let x = 0; x < 128; x += 8) {
+      const alt = ((x + y) / 8) % 2 === 0;
+      cfctx.fillStyle = alt ? '#29303d' : '#12151c';
+      cfctx.fillRect(x, y, 7, 7);
+      cfctx.fillStyle = alt ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.22)';
+      cfctx.fillRect(x + 1, y + 1, 5, 2);
+    }
+  }
+  const carbonMap = reg(configureTexture(cfc, maxAniso, true, 4, 4));
+
+  // Soft Contact Shadow
+  const [sc, sctx] = makeCanvas(256, 256);
+  const sg = sctx.createRadialGradient(128, 128, 22, 128, 128, 122);
+  sg.addColorStop(0, 'rgba(0,0,0,0.94)');
+  sg.addColorStop(0.55, 'rgba(0,0,0,0.62)');
+  sg.addColorStop(0.84, 'rgba(0,0,0,0.2)');
+  sg.addColorStop(1, 'rgba(0,0,0,0)');
+  sctx.fillStyle = sg;
+  sctx.fillRect(0, 0, 256, 256);
+  const contactShadowMap = reg(configureTexture(sc, maxAniso, true, 1, 1, THREE.ClampToEdgeWrapping));
+
+  // Neon Underglow
+  const [nc, nctx] = makeCanvas(256, 256);
+  const ng = nctx.createRadialGradient(128, 128, 22, 128, 128, 126);
+  ng.addColorStop(0, 'rgba(255,255,255,0.96)');
+  ng.addColorStop(0.5, 'rgba(255,255,255,0.58)');
+  ng.addColorStop(0.8, 'rgba(255,255,255,0.18)');
+  ng.addColorStop(1, 'rgba(255,255,255,0)');
+  nctx.fillStyle = ng;
+  nctx.fillRect(0, 0, 256, 256);
+  const neonGlowMap = reg(configureTexture(nc, 2, true, 1, 1, THREE.ClampToEdgeWrapping));
+
+  // Headlight Beam Cone
+  const [hbc, hbctx] = makeCanvas(128, 256);
+  const hbg = hbctx.createLinearGradient(0, 0, 0, 256);
+  hbg.addColorStop(0, 'rgba(255, 250, 232, 0.65)');
+  hbg.addColorStop(0.45, 'rgba(220, 238, 255, 0.25)');
+  hbg.addColorStop(1, 'rgba(200, 225, 255, 0)');
+  hbctx.fillStyle = hbg;
+  hbctx.beginPath();
+  hbctx.moveTo(46, 0);
+  hbctx.lineTo(82, 0);
+  hbctx.lineTo(128, 256);
+  hbctx.lineTo(0, 256);
+  hbctx.closePath();
+  hbctx.fill();
+  const headlightBeamMap = reg(configureTexture(hbc, 2, true, 1, 1, THREE.ClampToEdgeWrapping));
+
+  // Studio Softbox Reflection Environment Map (assign via PMREMGenerator to scene.environment)
+  const [ec, ectx] = makeCanvas(1024, 512);
+  const eg = ectx.createLinearGradient(0, 0, 0, 512);
+  eg.addColorStop(0.0, '#101829');
+  eg.addColorStop(0.32, '#223252');
+  eg.addColorStop(0.49, '#5e7699');
+  eg.addColorStop(0.51, '#121620');
+  eg.addColorStop(1.0, '#07090e');
+  ectx.fillStyle = eg;
+  ectx.fillRect(0, 0, 1024, 512);
+  ectx.fillStyle = '#ffffff';
+  ectx.fillRect(80, 46, 360, 26);
+  ectx.fillRect(580, 58, 360, 22);
+  ectx.fillStyle = '#ffe5b8';
+  ectx.fillRect(140, 155, 290, 28);
+  ectx.fillStyle = '#a8e4ff';
+  ectx.fillRect(620, 155, 310, 24);
+  ectx.fillStyle = '#ffffff';
+  ectx.fillRect(0, 232, 1024, 14);
+  const showroomEnvMap = reg(new THREE.CanvasTexture(ec));
+  showroomEnvMap.colorSpace = THREE.SRGBColorSpace;
+  showroomEnvMap.mapping = THREE.EquirectangularReflectionMapping;
+  showroomEnvMap.needsUpdate = true;
+
+  return {
+    carbonMap,
+    contactShadowMap,
+    neonGlowMap,
+    headlightBeamMap,
+    showroomEnvMap,
+    dispose: () => all.forEach((t) => t.dispose()),
+  };
+}
+Usage tip for exact glossy paint reflections:
+Ts
+const pmrem = new THREE.PMREMGenerator(renderer);
+pmrem.compileEquirectangularShader();
+scene.environment = pmrem.fromEquirectangular(textures.showroomEnvMap).texture;
+pmrem.dispose();
+3. Exact 3D Car Builder (carBuilder.ts)
+Ts
+import * as THREE from 'three';
+import type { CarCustomization, CarDefinition, PaintFinish, WheelStyle } from './carTypes';
+import type { CarTexturePack } from './carTextures';
+
+export interface CarRig {
+  root: THREE.Group;
+  bodyGroup: THREE.Group;
+  wheels: THREE.Group[];
+  frontSteerPivots: THREE.Group[];
+  brakeLights: THREE.MeshStandardMaterial;
+  nitroFlames: THREE.Mesh[];
+  shockwaveRing: THREE.Mesh;
+  activeWing: THREE.Group | null;
+  steeringWheel: THREE.Group;
+  cockpitCameraAnchor: THREE.Vector3;
+  hoodCameraAnchor: THREE.Vector3;
+  paintMaterial: THREE.MeshPhysicalMaterial;
+  damageFlash: (intensity: number) => void;
+  setLights: (braking: boolean, nightMode: boolean) => void;
+  setNitro: (active: boolean, shockwave: boolean, time: number) => void;
+  setAeroBrake: (braking: boolean, dt: number) => void;
+  dispose: () => void;
+}
+
+function getFinishProps(finish: PaintFinish): {
+  metalness: number;
+  roughness: number;
+  clearcoat: number;
+  clearcoatRoughness: number;
+} {
+  switch (finish) {
+    case 'gloss':
+      return { metalness: 0.28, roughness: 0.14, clearcoat: 1.0, clearcoatRoughness: 0.03 };
+    case 'metallic':
+      return { metalness: 0.82, roughness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.04 };
+    case 'pearl':
+      return { metalness: 0.62, roughness: 0.12, clearcoat: 1.0, clearcoatRoughness: 0.025 };
+    case 'matte':
+      return { metalness: 0.2, roughness: 0.64, clearcoat: 0.05, clearcoatRoughness: 0.45 };
+    case 'chrome':
+      return { metalness: 1.0, roughness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.02 };
+  }
+}
+
+function createLoftedSupercarBody(car: CarDefinition, totalWidth: number): THREE.BufferGeometry {
+  const { length, height, wheelbase } = car.dimensions;
+  const halfL = length * 0.5;
+  const halfW = totalWidth * 0.5;
+
+  interface Station {
+    z: number;
+    wTop: number;
+    wBot: number;
+    yBot: number;
+    yDeck: number;
+    crown: number;
+    scoop?: number;
+  }
+
+  let stations: Station[];
+  if (car.archetype === 'muscle') {
+    stations = [
+      { z: -1.00, wTop: 0.72, wBot: 0.78, yBot: 0.20, yDeck: 0.54, crown: 0.05 },
+      { z: -0.92, wTop: 0.88, wBot: 0.90, yBot: 0.18, yDeck: 0.66, crown: 0.07 },
+      { z: -0.66, wTop: 0.98, wBot: 1.00, yBot: 0.18, yDeck: 0.74, crown: 0.09 },
+      { z: -0.35, wTop: 0.96, wBot: 0.98, yBot: 0.18, yDeck: 0.76, crown: 0.08 },
+      { z: 0.05,  wTop: 0.94, wBot: 0.95, yBot: 0.18, yDeck: 0.76, crown: 0.06 },
+      { z: 0.52,  wTop: 1.00, wBot: 1.02, yBot: 0.18, yDeck: 0.82, crown: 0.07 },
+      { z: 0.88,  wTop: 0.92, wBot: 0.96, yBot: 0.20, yDeck: 0.78, crown: 0.05 },
+      { z: 1.00,  wTop: 0.80, wBot: 0.86, yBot: 0.26, yDeck: 0.72, crown: 0.04 },
+    ];
+  } else if (car.archetype === 'wedge' || car.archetype === 'hyper') {
+    stations = [
+      { z: -1.00, wTop: 0.56, wBot: 0.66, yBot: 0.15, yDeck: 0.30, crown: 0.03 },
+      { z: -0.90, wTop: 0.80, wBot: 0.86, yBot: 0.15, yDeck: 0.44, crown: 0.07 },
+      { z: -0.62, wTop: 0.98, wBot: 0.98, yBot: 0.15, yDeck: 0.66, crown: 0.11 },
+      { z: -0.30, wTop: 0.88, wBot: 0.92, yBot: 0.15, yDeck: 0.62, crown: 0.08, scoop: 0.07 },
+      { z: 0.04,  wTop: 0.82, wBot: 0.88, yBot: 0.15, yDeck: 0.64, crown: 0.06, scoop: 0.11 },
+      { z: 0.36,  wTop: 0.96, wBot: 0.98, yBot: 0.15, yDeck: 0.74, crown: 0.10 },
+      { z: 0.64,  wTop: 1.02, wBot: 1.04, yBot: 0.16, yDeck: 0.80, crown: 0.11 },
+      { z: 0.90,  wTop: 0.92, wBot: 0.96, yBot: 0.20, yDeck: 0.72, crown: 0.06 },
+      { z: 1.00,  wTop: 0.78, wBot: 0.84, yBot: 0.28, yDeck: 0.66, crown: 0.04 },
+    ];
+  } else {
+    stations = [
+      { z: -1.00, wTop: 0.60, wBot: 0.70, yBot: 0.16, yDeck: 0.38, crown: 0.04 },
+      { z: -0.88, wTop: 0.84, wBot: 0.88, yBot: 0.16, yDeck: 0.56, crown: 0.08 },
+      { z: -0.60, wTop: 0.98, wBot: 1.00, yBot: 0.16, yDeck: 0.70, crown: 0.10 },
+      { z: -0.26, wTop: 0.90, wBot: 0.93, yBot: 0.16, yDeck: 0.68, crown: 0.07, scoop: 0.05 },
+      { z: 0.10,  wTop: 0.88, wBot: 0.92, yBot: 0.16, yDeck: 0.70, crown: 0.06, scoop: 0.07 },
+      { z: 0.56,  wTop: 1.00, wBot: 1.02, yBot: 0.17, yDeck: 0.78, crown: 0.09 },
+      { z: 0.88,  wTop: 0.92, wBot: 0.96, yBot: 0.20, yDeck: 0.74, crown: 0.06 },
+      { z: 1.00,  wTop: 0.78, wBot: 0.84, yBot: 0.26, yDeck: 0.66, crown: 0.04 },
+    ];
+  }
+
+  const ringPts = 12;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  void wheelbase;
+
+  for (let i = 0; i < stations.length; i++) {
+    const st = stations[i];
+    const z = st.z * halfL;
+    const wt = halfW * st.wTop;
+    const wb = halfW * st.wBot;
+    const sc = halfW * (st.scoop ?? 0);
+    const yMid = (st.yBot + st.yDeck) * 0.52;
+    const hDeck = Math.min(height * 0.78, st.yDeck);
+
+    const ring: Array<[number, number]> = [
+      [0, st.yBot],
+      [wb * 0.68, st.yBot],
+      [wb * 0.98, st.yBot + 0.08],
+      [wb * 1.02 - sc * 0.8, yMid],
+      [wt * 0.98 - sc * 0.5, hDeck - 0.03],
+      [wt * 0.56, hDeck + st.crown],
+      [0, hDeck + st.crown * 1.18],
+      [-wt * 0.56, hDeck + st.crown],
+      [-wt * 0.98 + sc * 0.5, hDeck - 0.03],
+      [-wb * 1.02 + sc * 0.8, yMid],
+      [-wb * 0.98, st.yBot + 0.08],
+      [-wb * 0.68, st.yBot],
+    ];
+
+    const v = i / (stations.length - 1);
+    for (let j = 0; j < ringPts; j++) {
+      positions.push(ring[j][0], ring[j][1], z);
+      uvs.push(j / ringPts, v);
+    }
+  }
+
+  for (let i = 0; i < stations.length - 1; i++) {
+    const a = i * ringPts;
+    const b = (i + 1) * ringPts;
+    for (let j = 0; j < ringPts; j++) {
+      const jNext = (j + 1) % ringPts;
+      indices.push(a + j, b + j, a + jNext);
+      indices.push(a + jNext, b + j, b + jNext);
+    }
+  }
+
+  const frontCenterIdx = positions.length / 3;
+  positions.push(0, 0.32, -halfL);
+  uvs.push(0.5, 0.5);
+  for (let j = 0; j < ringPts; j++) {
+    indices.push(frontCenterIdx, (j + 1) % ringPts, j);
+  }
+
+  const rearCenterIdx = positions.length / 3;
+  const rearStart = (stations.length - 1) * ringPts;
+  positions.push(0, 0.45, halfL);
+  uvs.push(0.5, 0.5);
+  for (let j = 0; j < ringPts; j++) {
+    indices.push(rearCenterIdx, rearStart + j, rearStart + ((j + 1) % ringPts));
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createTeardropCanopy(width: number, height: number, length: number): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(0.5, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  geo.scale(width, height * 2.0, length);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const z = pos.getZ(i);
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const t = z / Math.max(0.01, length * 0.5);
+    const taper = t < 0 ? 1 - Math.abs(t) * 0.18 : 1 - t * 0.34;
+    const fastbackDrop = t > 0 ? y * (1 - t * 0.42) : y;
+    pos.setX(i, x * taper);
+    pos.setY(i, fastbackDrop);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createWheelMesh(
+  radius: number,
+  width: number,
+  style: WheelStyle,
+  rimColor: string,
+  caliperColor: string
+): THREE.Group {
+  const wg = new THREE.Group();
+
+  const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 28);
+  tireGeo.rotateZ(Math.PI / 2);
+  const tireMat = new THREE.MeshStandardMaterial({
+    color: 0x13161b,
+    roughness: 0.86,
+    metalness: 0.04,
+  });
+  const tire = new THREE.Mesh(tireGeo, tireMat);
+  tire.castShadow = true;
+  wg.add(tire);
+
+  const sideGeo = new THREE.TorusGeometry(radius * 0.82, radius * 0.165, 10, 28);
+  sideGeo.rotateY(Math.PI / 2);
+  const sideL = new THREE.Mesh(sideGeo, tireMat);
+  sideL.position.x = -width * 0.4;
+  const sideR = new THREE.Mesh(sideGeo, tireMat);
+  sideR.position.x = width * 0.4;
+  wg.add(sideL, sideR);
+
+  const rotorGeo = new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width * 0.22, 20);
+  rotorGeo.rotateZ(Math.PI / 2);
+  const rotorMat = new THREE.MeshStandardMaterial({ color: 0x7b838f, roughness: 0.28, metalness: 0.92 });
+  wg.add(new THREE.Mesh(rotorGeo, rotorMat));
+
+  const calGeo = new THREE.BoxGeometry(width * 0.34, radius * 0.36, radius * 0.24);
+  const calMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(caliperColor),
+    roughness: 0.2,
+    metalness: 0.45,
+    clearcoat: 1,
+  });
+  const cal = new THREE.Mesh(calGeo, calMat);
+  cal.position.set(0, radius * 0.25, -radius * 0.36);
+  wg.add(cal);
+
+  const rimMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(rimColor),
+    roughness: 0.16,
+    metalness: 0.96,
+    clearcoat: 0.6,
+  });
+  const barrelGeo = new THREE.CylinderGeometry(radius * 0.72, radius * 0.72, width * 0.88, 24, 1, true);
+  barrelGeo.rotateZ(Math.PI / 2);
+  wg.add(new THREE.Mesh(barrelGeo, rimMat));
+
+  const lipGeo = new THREE.TorusGeometry(radius * 0.7, radius * 0.045, 10, 28);
+  lipGeo.rotateY(Math.PI / 2);
+  const lipOut = new THREE.Mesh(lipGeo, rimMat);
+  lipOut.position.x = width * 0.44;
+  const lipIn = new THREE.Mesh(lipGeo, rimMat);
+  lipIn.position.x = -width * 0.44;
+  wg.add(lipOut, lipIn);
+
+  const hubGeo = new THREE.CylinderGeometry(radius * 0.18, radius * 0.22, width * 0.96, 14);
+  hubGeo.rotateZ(Math.PI / 2);
+  wg.add(new THREE.Mesh(hubGeo, rimMat));
+
+  const nutGeo = new THREE.CylinderGeometry(radius * 0.1, radius * 0.1, width * 1.0, 10);
+  nutGeo.rotateZ(Math.PI / 2);
+  wg.add(new THREE.Mesh(nutGeo, calMat));
+
+  const spokeOffset = style === 'deepdish' ? width * 0.22 : width * 0.36;
+  const spokeCount =
+    style === '5spoke' ? 5 :
+    style === 'mesh' ? 10 :
+    style === 'turbine' ? 10 :
+    style === 'deepdish' ? 6 : 1;
+
+  if (style === 'aerodisc') {
+    const discGeo = new THREE.CylinderGeometry(radius * 0.69, radius * 0.69, 0.035, 24);
+    discGeo.rotateZ(Math.PI / 2);
+    const d1 = new THREE.Mesh(discGeo, rimMat);
+    d1.position.x = width * 0.41;
+    const d2 = d1.clone();
+    d2.position.x = -width * 0.41;
+    wg.add(d1, d2);
+  } else {
+    const spokeThick = style === 'mesh' ? 0.038 : style === 'turbine' ? 0.044 : 0.068;
+    const spokeGeo = new THREE.BoxGeometry(0.055, radius * 0.6, spokeThick);
+    for (let s = 0; s < spokeCount; s++) {
+      const a = (s / spokeCount) * Math.PI * 2;
+      const sp = new THREE.Mesh(spokeGeo, rimMat);
+      sp.position.set(spokeOffset, Math.cos(a) * radius * 0.37, Math.sin(a) * radius * 0.37);
+      sp.rotation.x = a + (style === 'turbine' ? 0.38 : 0);
+      wg.add(sp);
+      const sp2 = sp.clone();
+      sp2.position.x = -spokeOffset;
+      wg.add(sp2);
+    }
+  }
+
+  return wg;
+}
+
+export function buildCarMesh(
+  car: CarDefinition,
+  customization: CarCustomization,
+  textures: CarTexturePack,
+  options?: { isNight?: boolean; isGhost?: boolean; isAi?: boolean; simplified?: boolean }
+): CarRig {
+  const root = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const d = car.dimensions;
+  const finish = getFinishProps(customization.finish);
+  const wideBoost = customization.bodyKit === 'widebody' ? 0.14 : customization.bodyKit === 'track' ? 0.06 : 0;
+  const totalWidth = d.width + wideBoost * 2;
+  const halfL = d.length * 0.5;
+  const halfW = totalWidth * 0.5;
+  const isGhost = !!options?.isGhost;
+
+  const paintMaterial = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(isGhost ? '#38bdf8' : customization.color),
+    metalness: isGhost ? 0.25 : finish.metalness,
+    roughness: isGhost ? 0.08 : finish.roughness,
+    clearcoat: isGhost ? 0.7 : finish.clearcoat,
+    clearcoatRoughness: finish.clearcoatRoughness,
+    transparent: isGhost,
+    opacity: isGhost ? 0.38 : 1,
+    envMapIntensity: customization.finish === 'chrome' ? 1.8 : 1.35,
+  });
+
+  const secondaryMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(isGhost ? '#0284c7' : customization.secondaryColor),
+    roughness: 0.34,
+    metalness: 0.45,
+    clearcoat: 0.65,
+    transparent: isGhost,
+    opacity: isGhost ? 0.35 : 1,
+  });
+  void secondaryMat;
+
+  const carbonMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    map: textures.carbonMap,
+    roughness: 0.26,
+    metalness: 0.52,
+    clearcoat: 0.85,
+    transparent: isGhost,
+    opacity: isGhost ? 0.28 : 1,
+  });
+
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: isGhost ? 0x38bdf8 : 0x060b14,
+    metalness: 0.15,
+    roughness: 0.02,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    transparent: true,
+    opacity: isGhost ? 0.28 : 0.82,
+    envMapIntensity: 1.9,
+  });
+
+  const darkTrimMat = new THREE.MeshStandardMaterial({
+    color: 0x0c0f14,
+    roughness: 0.74,
+    metalness: 0.2,
+    transparent: isGhost,
+    opacity: isGhost ? 0.2 : 1,
+  });
+
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.08,
+    metalness: 0.98,
+  });
+
+  const headlightMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xe6f4ff,
+    emissiveIntensity: options?.isNight ? 4.2 : 2.2,
+    roughness: 0.08,
+  });
+
+  const brakeLights = new THREE.MeshStandardMaterial({
+    color: 0x991118,
+    emissive: 0xff1e27,
+    emissiveIntensity: 1.1,
+    roughness: 0.18,
+  });
+
+  if (car.archetype === 'formula') {
+    const monoShape = new THREE.Shape();
+    monoShape.moveTo(-halfL * 0.9, 0.18);
+    monoShape.lineTo(-halfL * 0.9, 0.66);
+    monoShape.lineTo(-halfL * 0.2, 0.86);
+    monoShape.lineTo(0.28, 0.6);
+    monoShape.lineTo(halfL * 0.56, 0.42);
+    monoShape.lineTo(halfL * 0.98, 0.2);
+    monoShape.lineTo(halfL * 0.98, 0.12);
+    monoShape.lineTo(-halfL * 0.86, 0.12);
+    monoShape.closePath();
+
+    const monoGeo = new THREE.ExtrudeGeometry(monoShape, {
+      depth: d.width * 0.34,
+      bevelEnabled: true,
+      bevelSegments: 4,
+      bevelSize: 0.06,
+      bevelThickness: 0.07,
+    });
+    monoGeo.translate(0, 0, -d.width * 0.17);
+    monoGeo.rotateY(Math.PI / 2);
+    const mono = new THREE.Mesh(monoGeo, paintMaterial);
+    mono.castShadow = !isGhost;
+    bodyGroup.add(mono);
+
+    const fWing = new THREE.Mesh(new THREE.BoxGeometry(totalWidth, 0.05, 0.52), carbonMat);
+    fWing.position.set(0, 0.18, -halfL + 0.2);
+    bodyGroup.add(fWing);
+    for (const side of [-1, 1]) {
+      const fEp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.58), paintMaterial);
+      fEp.position.set(side * (halfW - 0.02), 0.28, -halfL + 0.22);
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 2.05), paintMaterial);
+      pod.position.set(side * 0.58, 0.36, 0.18);
+      const intake = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.12), darkTrimMat);
+      intake.position.set(side * 0.58, 0.38, -0.84);
+      bodyGroup.add(fEp, pod, intake);
+    }
+
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.032, 10, 22, Math.PI), darkTrimMat);
+    halo.rotation.x = Math.PI / 2;
+    halo.position.set(0, 0.66, -0.15);
+    const haloStrut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.25, 0.06), darkTrimMat);
+    haloStrut.position.set(0, 0.56, -0.46);
+    haloStrut.rotation.x = 0.48;
+    const helmet = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 16, 14),
+      new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, clearcoat: 1, roughness: 0.08 })
+    );
+    helmet.position.set(0, 0.64, 0.08);
+    const visor = new THREE.Mesh(
+      new THREE.SphereGeometry(0.144, 12, 8, -0.7, 1.4, 1.1, 0.6),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.95, roughness: 0.08 })
+    );
+    visor.rotation.y = Math.PI;
+    visor.position.copy(helmet.position);
+    bodyGroup.add(halo, haloStrut, helmet, visor);
+  } else {
+    const bodyGeo = createLoftedSupercarBody(car, totalWidth);
+    const bodyMesh = new THREE.Mesh(bodyGeo, paintMaterial);
+    bodyMesh.castShadow = !isGhost;
+    bodyMesh.receiveShadow = !isGhost;
+    bodyGroup.add(bodyMesh);
+
+    const canopyGeo = createTeardropCanopy(totalWidth * 0.72, d.height * 0.46, d.cabinLength * 1.18);
+    const canopy = new THREE.Mesh(canopyGeo, glassMat);
+    canopy.position.set(0, d.height * 0.56, d.cabinOffset);
+    canopy.castShadow = !isGhost;
+    bodyGroup.add(canopy);
+
+    const roofCap = new THREE.Mesh(
+      new THREE.BoxGeometry(totalWidth * 0.46, 0.045, d.cabinLength * 0.46),
+      car.archetype === 'wedge' || car.archetype === 'hyper' ? carbonMat : paintMaterial
+    );
+    roofCap.position.set(0, d.height * 0.98, d.cabinOffset + 0.08);
+    bodyGroup.add(roofCap);
+
+    const intakeMat = car.archetype === 'muscle' ? darkTrimMat : carbonMat;
+    for (const side of [-1, 1]) {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.09, d.height * 0.28, 0.72), intakeMat);
+      vent.position.set(side * (halfW * 0.89), d.height * 0.4, 0.28);
+      vent.rotation.y = side * 0.14;
+      bodyGroup.add(vent);
+
+      const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.032, 0.065), carbonMat);
+      stalk.position.set(side * (halfW * 0.82), d.height * 0.62, d.cabinOffset - d.cabinLength * 0.3);
+      stalk.rotation.z = side * 0.18;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), paintMaterial);
+      cap.scale.set(1.25, 0.58, 1.0);
+      cap.position.set(side * (halfW * 0.94), d.height * 0.65, d.cabinOffset - d.cabinLength * 0.3);
+      bodyGroup.add(stalk, cap);
+    }
+
+    if (car.archetype !== 'muscle' && car.archetype !== 'gt') {
+      const engineBay = new THREE.Mesh(
+        new THREE.BoxGeometry(totalWidth * 0.46, 0.06, 0.95),
+        darkTrimMat
+      );
+      engineBay.position.set(0, d.height * 0.68, d.cabinOffset + d.cabinLength * 0.62);
+      engineBay.rotation.x = 0.18;
+      bodyGroup.add(engineBay);
+
+      const manifoldMat = new THREE.MeshStandardMaterial({
+        color: 0xd97706,
+        metalness: 0.9,
+        roughness: 0.25,
+      });
+      for (const side of [-0.14, 0.14]) {
+        const bank = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.72), manifoldMat);
+        bank.position.set(side, d.height * 0.72, d.cabinOffset + d.cabinLength * 0.62);
+        bank.rotation.x = 0.18;
+        bodyGroup.add(bank);
+      }
+    }
+
+    if (car.archetype === 'muscle') {
+      const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.12, 1.15), carbonMat);
+      scoop.position.set(0, 0.76, -halfL * 0.42);
+      bodyGroup.add(scoop);
+    }
+
+    const frontSplitter = new THREE.Mesh(
+      new THREE.BoxGeometry(totalWidth * 0.96, 0.045, 0.46),
+      carbonMat
+    );
+    frontSplitter.position.set(0, 0.15, -halfL + 0.12);
+    bodyGroup.add(frontSplitter);
+
+    const grille = new THREE.Mesh(
+      new THREE.BoxGeometry(totalWidth * 0.62, 0.17, 0.12),
+      darkTrimMat
+    );
+    grille.position.set(0, 0.26, -halfL + 0.14);
+    bodyGroup.add(grille);
+
+    const skirtGeo = new THREE.BoxGeometry(0.16, 0.065, d.wheelbase * 0.86);
+    for (const side of [-1, 1]) {
+      const sk = new THREE.Mesh(skirtGeo, carbonMat);
+      sk.position.set(side * (halfW * 0.94), 0.16, 0);
+      bodyGroup.add(sk);
+    }
+  }
+
+  const diffBase = new THREE.Mesh(new THREE.BoxGeometry(totalWidth * 0.82, 0.18, 0.24), darkTrimMat);
+  diffBase.position.set(0, 0.23, halfL - 0.1);
+  bodyGroup.add(diffBase);
+  for (let i = -2; i <= 2; i++) {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.18, 0.36), carbonMat);
+    fin.position.set(i * (totalWidth * 0.14), 0.23, halfL - 0.04);
+    bodyGroup.add(fin);
+  }
+
+  if (customization.bodyKit !== 'stock' && car.archetype !== 'formula') {
+    const ext = customization.bodyKit === 'widebody' ? 0.22 : customization.bodyKit === 'track' ? 0.14 : 0.08;
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(totalWidth + 0.08, 0.04, 0.32 + ext), carbonMat);
+    lip.position.set(0, 0.14, -halfL - ext * 0.3);
+    bodyGroup.add(lip);
+    if (customization.bodyKit === 'track' || customization.bodyKit === 'widebody') {
+      for (const side of [-1, 1]) {
+        const can = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.24), carbonMat);
+        can.position.set(side * (halfW * 0.96), 0.3, -halfL + 0.38);
+        can.rotation.z = side * 0.32;
+        bodyGroup.add(can);
+      }
+    }
+  }
+
+  if (car.archetype !== 'formula') {
+    const hlY = car.archetype === 'wedge' || car.archetype === 'hyper' ? 0.42 : 0.48;
+    const hlZ = -halfL + 0.34;
+    if (car.archetype === 'ev') {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(totalWidth * 0.82, 0.04, 0.1), headlightMat);
+      bar.position.set(0, hlY + 0.02, hlZ - 0.06);
+      bodyGroup.add(bar);
+    } else if (car.archetype === 'wedge') {
+      for (const side of [-1, 1]) {
+        const main = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.042, 0.14), headlightMat);
+        main.position.set(side * (halfW * 0.66), hlY, hlZ);
+        main.rotation.y = side * -0.35;
+        const fork = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.036, 0.1), headlightMat);
+        fork.position.set(side * (halfW * 0.72), hlY + 0.055, hlZ + 0.08);
+        fork.rotation.z = side * 0.52;
+        bodyGroup.add(main, fork);
+      }
+    } else {
+      for (const side of [-1, 1]) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.18), headlightMat);
+        blade.position.set(side * (halfW * 0.66), hlY, hlZ);
+        blade.rotation.y = side * -0.22;
+        bodyGroup.add(blade);
+      }
+    }
+  }
+
+  if (car.archetype === 'formula') {
+    const rainLamp = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.18, 0.06), brakeLights);
+    rainLamp.position.set(0, 0.34, halfL - 0.02);
+    bodyGroup.add(rainLamp);
+  } else if (car.id === 'kitsune-r35' || car.id === 'scuderia-f90') {
+    for (const side of [-1, 1]) {
+      for (const k of [0, 1]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.024, 10, 20), brakeLights);
+        ring.position.set(side * (totalWidth * 0.24 + k * 0.2), 0.56, halfL - 0.02);
+        bodyGroup.add(ring);
+      }
+    }
+  } else {
+    const tailBar = new THREE.Mesh(new THREE.BoxGeometry(totalWidth * 0.84, 0.055, 0.09), brakeLights);
+    tailBar.position.set(0, 0.57, halfL - 0.02);
+    bodyGroup.add(tailBar);
+    for (const side of [-1, 1]) {
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.095, 0.11), brakeLights);
+      pod.position.set(side * (totalWidth * 0.33), 0.57, halfL - 0.01);
+      bodyGroup.add(pod);
+    }
+  }
+
+  const nitroFlames: THREE.Mesh[] = [];
+  const exhaustXs = car.archetype === 'formula' ? [0] : [-0.36, -0.22, 0.22, 0.36];
+  const flameGeo = new THREE.ConeGeometry(0.09, 1.35, 12);
+  flameGeo.rotateX(Math.PI / 2);
+  flameGeo.translate(0, 0, 0.68);
+  const flameMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.94,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  for (let i = 0; i < exhaustXs.length; i++) {
+    const ex = exhaustXs[i];
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, 0.2, 14), chromeMat);
+    tip.rotation.x = Math.PI / 2;
+    tip.position.set(ex, 0.28, halfL - 0.02);
+    bodyGroup.add(tip);
+
+    if (car.archetype === 'formula' || i === 0 || i === 3) {
+      const flame = new THREE.Mesh(flameGeo, flameMat);
+      flame.position.set(ex, 0.28, halfL + 0.06);
+      flame.visible = false;
+      bodyGroup.add(flame);
+      nitroFlames.push(flame);
+    }
+  }
+
+  const swRingGeo = new THREE.TorusGeometry(0.95, 0.08, 10, 32);
+  const swRingMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.8,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const shockwaveRing = new THREE.Mesh(swRingGeo, swRingMat);
+  shockwaveRing.position.set(0, 0.45, halfL + 0.6);
+  shockwaveRing.visible = false;
+  bodyGroup.add(shockwaveRing);
+
+  let activeWing: THREE.Group | null = null;
+  if (customization.spoiler !== 'none') {
+    activeWing = new THREE.Group();
+    const spZ = halfL - 0.22;
+    const spY = car.archetype === 'formula' ? 0.9 : d.height * 0.82;
+    activeWing.position.set(0, spY, spZ);
+
+    if (customization.spoiler === 'lip') {
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(totalWidth * 0.82, 0.06, 0.24), carbonMat);
+      lip.rotation.x = -0.3;
+      activeWing.add(lip);
+    } else if (customization.spoiler === 'gt' || customization.spoiler === 'swan') {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(totalWidth * 1.06, 0.048, 0.38), carbonMat);
+      blade.position.y = customization.spoiler === 'swan' ? 0.16 : 0.06;
+      blade.rotation.x = 0.09;
+      blade.castShadow = true;
+      activeWing.add(blade);
+      for (const side of [-1, 1]) {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.34, 0.16), darkTrimMat);
+        strut.position.set(side * (totalWidth * 0.28), blade.position.y - 0.16, -0.04);
+        const ep = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.26, 0.44), paintMaterial);
+        ep.position.set(side * (totalWidth * 0.53), blade.position.y, 0);
+        activeWing.add(strut, ep);
+      }
+    } else if (customization.spoiler === 'formula') {
+      const mainP = new THREE.Mesh(new THREE.BoxGeometry(totalWidth, 0.05, 0.4), carbonMat);
+      mainP.position.y = 0.1;
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(totalWidth, 0.038, 0.2), paintMaterial);
+      flap.position.set(0, 0.24, 0.09);
+      flap.rotation.x = 0.32;
+      activeWing.add(mainP, flap);
+      for (const side of [-1, 1]) {
+        const ep = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.58, 0.48), paintMaterial);
+        ep.position.set(side * (totalWidth * 0.5), 0, 0.04);
+        activeWing.add(ep);
+      }
+    }
+    bodyGroup.add(activeWing);
+  }
+
+  const steeringWheel = new THREE.Group();
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(totalWidth * 0.72, 0.18, 0.36), darkTrimMat);
+  dash.position.set(0, d.height * 0.56, d.cabinOffset - d.cabinLength * 0.34);
+  bodyGroup.add(dash);
+
+  steeringWheel.position.set(-0.24, d.height * 0.62, d.cabinOffset - d.cabinLength * 0.2);
+  const swRim = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 8, 20), darkTrimMat);
+  const swCenter = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.04), carbonMat);
+  const swTopMark = new THREE.Mesh(
+    new THREE.BoxGeometry(0.024, 0.048, 0.048),
+    new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+  );
+  swTopMark.position.y = 0.14;
+  steeringWheel.add(swRim, swCenter, swTopMark);
+  bodyGroup.add(steeringWheel);
+
+  const clusterBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.05, 0.02),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+  );
+  clusterBar.position.set(-0.24, d.height * 0.65, d.cabinOffset - d.cabinLength * 0.31);
+  bodyGroup.add(clusterBar);
+
+  const wheels: THREE.Group[] = [];
+  const frontSteerPivots: THREE.Group[] = [];
+  const wheelWidth = car.archetype === 'formula' ? 0.44 : 0.34;
+  const frontTrack = halfW - wheelWidth * 0.42 + (car.archetype === 'formula' ? 0.08 : 0.03);
+  const rearTrack = halfW - wheelWidth * 0.38 + (car.archetype === 'formula' ? 0.1 : 0.05);
+  const caliperColor = customization.color === '#d41f28' ? '#f5b800' : '#ef4444';
+
+  const wPos: Array<[number, number, number, boolean]> = [
+    [-frontTrack, d.wheelRadius, -d.wheelbase * 0.5, true],
+    [frontTrack, d.wheelRadius, -d.wheelbase * 0.5, true],
+    [-rearTrack, d.wheelRadius, d.wheelbase * 0.5, false],
+    [rearTrack, d.wheelRadius, d.wheelbase * 0.5, false],
+  ];
+
+  for (const [wx, wy, wz, isFront] of wPos) {
+    const wMesh = createWheelMesh(
+      d.wheelRadius,
+      isFront ? wheelWidth * 0.92 : wheelWidth * 1.1,
+      customization.wheelStyle,
+      customization.wheelColor,
+      caliperColor
+    );
+    if (isFront) {
+      const pivot = new THREE.Group();
+      pivot.position.set(wx, wy, wz);
+      pivot.add(wMesh);
+      root.add(pivot);
+      frontSteerPivots.push(pivot);
+    } else {
+      wMesh.position.set(wx, wy, wz);
+      root.add(wMesh);
+    }
+    wheels.push(wMesh);
+  }
+
+  if (!isGhost) {
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: textures.contactShadowMap,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(totalWidth * 1.58, d.length * 1.32),
+      shadowMat
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = 0.03;
+    root.add(shadowPlane);
+  }
+
+  if (customization.neonColor && !isGhost) {
+    const neonMat = new THREE.MeshBasicMaterial({
+      map: textures.neonGlowMap,
+      color: new THREE.Color(customization.neonColor),
+      transparent: true,
+      opacity: options?.isNight ? 0.9 : 0.5,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const neonPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(totalWidth * 1.92, d.length * 1.5),
+      neonMat
+    );
+    neonPlane.rotation.x = -Math.PI / 2;
+    neonPlane.position.y = 0.05;
+    root.add(neonPlane);
+  }
+
+  if (options?.isNight && !isGhost && !options?.isAi) {
+    const beamMat = new THREE.MeshBasicMaterial({
+      map: textures.headlightBeamMap,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    for (const side of [-1, 1]) {
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 20), beamMat);
+      beam.rotation.x = -Math.PI / 2;
+      beam.position.set(side * (totalWidth * 0.3), 0.14, -halfL - 10);
+      root.add(beam);
+    }
+  }
+
+  const baseColor = new THREE.Color(isGhost ? '#38bdf8' : customization.color);
+  const flashColor = new THREE.Color(0xffffff);
+  let wingPitch = 0;
+
+  return {
+    root,
+    bodyGroup,
+    wheels,
+    frontSteerPivots,
+    brakeLights,
+    nitroFlames,
+    shockwaveRing,
+    activeWing,
+    steeringWheel,
+    cockpitCameraAnchor: new THREE.Vector3(
+      car.archetype === 'formula' ? 0 : -0.22,
+      car.archetype === 'formula' ? 0.82 : d.height * 0.78,
+      car.archetype === 'formula' ? 0.12 : d.cabinOffset + 0.06
+    ),
+    hoodCameraAnchor: new THREE.Vector3(
+      0,
+      car.archetype === 'formula' ? 0.78 : d.height * 0.74,
+      -d.length * 0.24
+    ),
+    paintMaterial,
+    damageFlash: (intensity: number) => {
+      paintMaterial.color.copy(baseColor).lerp(flashColor, Math.min(1, intensity * 0.6));
+    },
+    setLights: (braking: boolean, nightMode: boolean) => {
+      brakeLights.emissiveIntensity = braking ? 4.8 : nightMode ? 1.9 : 0.85;
+      headlightMat.emissiveIntensity = nightMode ? 4.4 : 2.1;
+    },
+    setNitro: (active: boolean, shockwave: boolean, time: number) => {
+      for (let i = 0; i < nitroFlames.length; i++) {
+        const f = nitroFlames[i];
+        f.visible = active;
+        if (active) {
+          const fm = f.material as THREE.MeshBasicMaterial;
+          fm.color.setHex(shockwave ? 0xf59e0b : 0x38bdf8);
+          const fl = 0.9 + Math.sin(time * 52 + i * 2.1) * 0.3;
+          f.scale.set(
+            shockwave ? 1.55 : 1.05,
+            shockwave ? 1.55 : 1.05,
+            fl * (shockwave ? 2.2 : 1.45)
+          );
+        }
+      }
+      shockwaveRing.visible = shockwave;
+      if (shockwave) {
+        const pulse = (time * 5.2) % 1;
+        const sc = 0.8 + pulse * 2.4;
+        shockwaveRing.scale.set(sc, sc, 1);
+        (shockwaveRing.material as THREE.MeshBasicMaterial).opacity = (1 - pulse) * 0.72;
+        (shockwaveRing.material as THREE.MeshBasicMaterial).color.setHex(pulse < 0.5 ? 0xf59e0b : 0x38bdf8);
+      }
+    },
+    setAeroBrake: (braking: boolean, dt: number) => {
+      if (!activeWing) return;
+      const target = braking ? -0.38 : 0;
+      wingPitch = THREE.MathUtils.damp(wingPitch, target, 10, dt);
+      activeWing.rotation.x = wingPitch;
+    },
+    dispose: () => {
+      root.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (m.isMesh) {
+          m.geometry.dispose();
+          if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
+          else m.material.dispose();
+        }
+      });
+    },
+  };
+}
+4. All 22 Exact Car Definitions (cars.ts)
+Ts
+import type { CarCustomization, CarDefinition } from './carTypes';
+
+export const CARS: CarDefinition[] = [
+  { id: 'bavaria-m4', name: 'M4 CSL Coupe', brand: 'Bavaria', category: 'Sports Coupe', year: 2026, archetype: 'gt', soundType: 'i6', price: 0, starterUnlocked: true, defaultColor: '#f1f5f9', defaultSecondary: '#14171d', defaultSpoiler: 'lip', defaultWheels: 'mesh', stats: { topSpeed: 68, acceleration: 70, handling: 74, braking: 72 }, nitroPower: 72, gears: 8, redlineRpm: 7600, dimensions: { length: 4.82, width: 1.98, height: 1.32, wheelbase: 2.86, wheelRadius: 0.36, cabinLength: 2.05, cabinOffset: -0.15, hoodSlope: 0.22 }, drivetrain: 'RWD' },
+  { id: 'titan-hellcat', name: 'V8 Redeye', brand: 'Titan', category: 'Muscle Car', year: 2025, archetype: 'muscle', soundType: 'v8', price: 0, starterUnlocked: true, defaultColor: '#f96514', defaultSecondary: '#14171d', defaultSpoiler: 'lip', defaultWheels: 'deepdish', stats: { topSpeed: 74, acceleration: 80, handling: 60, braking: 64 }, nitroPower: 82, gears: 6, redlineRpm: 6800, dimensions: { length: 5.02, width: 2.06, height: 1.36, wheelbase: 2.94, wheelRadius: 0.37, cabinLength: 2.02, cabinOffset: -0.35, hoodSlope: 0.14 }, drivetrain: 'RWD' },
+  { id: 'ronin-rx9', name: 'RX-9 Apex', brand: 'Ronin', category: 'Drift Icon', year: 2024, archetype: 'jdm', soundType: 'rotary', price: 0, starterUnlocked: true, defaultColor: '#06b6d4', defaultSecondary: '#14171d', defaultSpoiler: 'gt', defaultWheels: '5spoke', stats: { topSpeed: 66, acceleration: 68, handling: 86, braking: 72 }, nitroPower: 78, gears: 6, redlineRpm: 9200, dimensions: { length: 4.5, width: 1.94, height: 1.24, wheelbase: 2.64, wheelRadius: 0.34, cabinLength: 1.85, cabinOffset: -0.22, hoodSlope: 0.25 }, drivetrain: 'RWD' },
+  { id: 'kitsune-r35', name: 'GT-R Nismo', brand: 'Kitsune', category: 'AWD Track Icon', year: 2026, archetype: 'gt', soundType: 'v8', price: 0, starterUnlocked: true, defaultColor: '#aeb8c4', defaultSecondary: '#dc2626', defaultSpoiler: 'gt', defaultWheels: '5spoke', stats: { topSpeed: 77, acceleration: 84, handling: 82, braking: 80 }, nitroPower: 80, gears: 6, redlineRpm: 7200, dimensions: { length: 4.74, width: 1.98, height: 1.32, wheelbase: 2.78, wheelRadius: 0.35, cabinLength: 2.0, cabinOffset: -0.2, hoodSlope: 0.2 }, drivetrain: 'AWD' },
+  { id: 'veloce-r12', name: 'Revuelto V12', brand: 'Veloce', category: 'V12 Supercar', year: 2026, archetype: 'wedge', soundType: 'v12', price: 0, starterUnlocked: true, defaultColor: '#f5b800', defaultSecondary: '#14171d', defaultSpoiler: 'gt', defaultWheels: 'turbine', stats: { topSpeed: 91, acceleration: 90, handling: 87, braking: 88 }, nitroPower: 88, gears: 8, redlineRpm: 9500, dimensions: { length: 4.94, width: 2.12, height: 1.14, wheelbase: 2.78, wheelRadius: 0.37, cabinLength: 1.92, cabinOffset: 0.24, hoodSlope: 0.44 }, drivetrain: 'AWD' },
+  { id: 'veloce-svj', name: 'Huracan STO', brand: 'Veloce', category: 'Track V10', year: 2025, archetype: 'wedge', soundType: 'v10', price: 16000, defaultColor: '#3cb82c', defaultSecondary: '#14171d', defaultSpoiler: 'swan', defaultWheels: 'mesh', stats: { topSpeed: 84, acceleration: 87, handling: 92, braking: 90 }, nitroPower: 84, gears: 7, redlineRpm: 8500, dimensions: { length: 4.62, width: 2.06, height: 1.16, wheelbase: 2.64, wheelRadius: 0.35, cabinLength: 1.88, cabinOffset: 0.18, hoodSlope: 0.4 }, drivetrain: 'RWD' },
+  { id: 'ingolstadt-v10', name: 'R8 V10 GT', brand: 'Ingolstadt', category: 'Supercar', year: 2025, archetype: 'aero', soundType: 'v10', price: 12000, defaultColor: '#3c434f', defaultSecondary: '#14171d', defaultSpoiler: 'gt', defaultWheels: 'turbine', stats: { topSpeed: 81, acceleration: 82, handling: 84, braking: 84 }, nitroPower: 80, gears: 7, redlineRpm: 8700, dimensions: { length: 4.5, width: 2.0, height: 1.22, wheelbase: 2.66, wheelRadius: 0.35, cabinLength: 1.95, cabinOffset: 0.08, hoodSlope: 0.3 }, drivetrain: 'AWD' },
+  { id: 'bavaria-m8', name: 'M8 Competition', brand: 'Bavaria', category: 'Grand Tourer', year: 2026, archetype: 'gt', soundType: 'v8', price: 13500, defaultColor: '#0c5be0', defaultSecondary: '#14171d', defaultSpoiler: 'lip', defaultWheels: 'turbine', stats: { topSpeed: 80, acceleration: 83, handling: 79, braking: 80 }, nitroPower: 79, gears: 8, redlineRpm: 7200, dimensions: { length: 4.86, width: 2.0, height: 1.32, wheelbase: 2.86, wheelRadius: 0.36, cabinLength: 2.0, cabinOffset: -0.22, hoodSlope: 0.22 }, drivetrain: 'AWD' },
+  { id: 'affalterbach-gtr', name: 'AMG GT Black', brand: 'Affalterbach', category: 'Track GT', year: 2026, archetype: 'gt', soundType: 'v8', price: 15000, defaultColor: '#c2602c', defaultSecondary: '#14171d', defaultSpoiler: 'swan', defaultWheels: 'mesh', stats: { topSpeed: 83, acceleration: 81, handling: 86, braking: 86 }, nitroPower: 82, gears: 7, redlineRpm: 7400, dimensions: { length: 4.68, width: 2.04, height: 1.26, wheelbase: 2.66, wheelRadius: 0.35, cabinLength: 1.72, cabinOffset: -0.45, hoodSlope: 0.22 }, drivetrain: 'RWD' },
+  { id: 'stuttgart-gt3', name: '911 GT3 RS', brand: 'Stuttgart', category: 'Track Coupe', year: 2026, archetype: 'gt', soundType: 'flat6', price: 18500, defaultColor: '#f5b800', defaultSecondary: '#14171d', defaultSpoiler: 'swan', defaultWheels: 'mesh', stats: { topSpeed: 82, acceleration: 84, handling: 96, braking: 94 }, nitroPower: 84, gears: 7, redlineRpm: 9000, dimensions: { length: 4.58, width: 2.0, height: 1.25, wheelbase: 2.52, wheelRadius: 0.36, cabinLength: 1.92, cabinOffset: -0.1, hoodSlope: 0.28 }, drivetrain: 'RWD' },
+  { id: 'stuttgart-gt2', name: 'GT2 RS Club', brand: 'Stuttgart', category: 'Twin-Turbo GT', year: 2026, archetype: 'gt', soundType: 'flat6', price: 24000, defaultColor: '#aeb8c4', defaultSecondary: '#d41f28', defaultSpoiler: 'gt', defaultWheels: 'turbine', stats: { topSpeed: 88, acceleration: 90, handling: 93, braking: 92 }, nitroPower: 86, gears: 7, redlineRpm: 7200, dimensions: { length: 4.6, width: 2.04, height: 1.24, wheelbase: 2.52, wheelRadius: 0.36, cabinLength: 1.9, cabinOffset: -0.1, hoodSlope: 0.28 }, drivetrain: 'RWD' },
+  { id: 'stingray-z06', name: 'Z06 Track V8', brand: 'Corvette', category: 'Supercar', year: 2026, archetype: 'aero', soundType: 'v8', price: 17000, defaultColor: '#0c5be0', defaultSecondary: '#14171d', defaultSpoiler: 'gt', defaultWheels: '5spoke', stats: { topSpeed: 83, acceleration: 85, handling: 85, braking: 85 }, nitroPower: 82, gears: 8, redlineRpm: 8600, dimensions: { length: 4.7, width: 2.04, height: 1.21, wheelbase: 2.72, wheelRadius: 0.36, cabinLength: 1.95, cabinOffset: 0.14, hoodSlope: 0.32 }, drivetrain: 'RWD' },
+  { id: 'scuderia-f90', name: 'SF90 Stradale', brand: 'Scuderia', category: 'Hybrid Supercar', year: 2026, archetype: 'aero', soundType: 'v8', price: 26000, defaultColor: '#d41f28', defaultSecondary: '#14171d', defaultSpoiler: 'lip', defaultWheels: '5spoke', stats: { topSpeed: 90, acceleration: 94, handling: 91, braking: 91 }, nitroPower: 90, gears: 8, redlineRpm: 8800, dimensions: { length: 4.72, width: 2.04, height: 1.16, wheelbase: 2.66, wheelRadius: 0.35, cabinLength: 1.92, cabinOffset: 0.18, hoodSlope: 0.38 }, drivetrain: 'AWD' },
+  { id: 'scuderia-daytona', name: 'Daytona SP3', brand: 'Scuderia', category: 'V12 Hypercar', year: 2026, archetype: 'hyper', soundType: 'v12', price: 38000, defaultColor: '#d41f28', defaultSecondary: '#f1f5f9', defaultSpoiler: 'none', defaultWheels: '5spoke', stats: { topSpeed: 93, acceleration: 92, handling: 92, braking: 92 }, nitroPower: 92, gears: 7, redlineRpm: 9500, dimensions: { length: 4.76, width: 2.08, height: 1.12, wheelbase: 2.68, wheelRadius: 0.36, cabinLength: 1.88, cabinOffset: 0.16, hoodSlope: 0.4 }, drivetrain: 'RWD' },
+  { id: 'apex-765lt', name: '765LT Spider', brand: 'Apex', category: 'Track Supercar', year: 2026, archetype: 'aero', soundType: 'v8', price: 29000, defaultColor: '#f96514', defaultSecondary: '#14171d', defaultSpoiler: 'swan', defaultWheels: 'turbine', stats: { topSpeed: 89, acceleration: 92, handling: 94, braking: 95 }, nitroPower: 90, gears: 7, redlineRpm: 8500, dimensions: { length: 4.66, width: 2.04, height: 1.18, wheelbase: 2.68, wheelRadius: 0.35, cabinLength: 1.88, cabinOffset: 0.18, hoodSlope: 0.38 }, drivetrain: 'RWD' },
+  { id: 'apex-p1', name: 'Solus GT', brand: 'Apex', category: 'Track Hypercar', year: 2026, archetype: 'hyper', soundType: 'v10', price: 44000, defaultColor: '#f96514', defaultSecondary: '#f1f5f9', defaultSpoiler: 'formula', defaultWheels: 'aerodisc', stats: { topSpeed: 94, acceleration: 95, handling: 98, braking: 98 }, nitroPower: 94, gears: 7, redlineRpm: 10200, dimensions: { length: 4.8, width: 2.08, height: 1.08, wheelbase: 2.74, wheelRadius: 0.36, cabinLength: 1.72, cabinOffset: 0.15, hoodSlope: 0.44 }, drivetrain: 'RWD' },
+  { id: 'voltaira-egt', name: 'Nevera E-GT', brand: 'Voltaira', category: 'Electric Hypercar', year: 2026, archetype: 'ev', soundType: 'ev', price: 34000, defaultColor: '#06b6d4', defaultSecondary: '#0f172a', defaultSpoiler: 'lip', defaultWheels: 'aerodisc', stats: { topSpeed: 94, acceleration: 100, handling: 89, braking: 91 }, nitroPower: 96, gears: 1, redlineRpm: 16000, dimensions: { length: 4.78, width: 2.06, height: 1.19, wheelbase: 2.74, wheelRadius: 0.36, cabinLength: 2.1, cabinOffset: 0.12, hoodSlope: 0.36 }, drivetrain: 'AWD' },
+  { id: 'albion-valkyrie', name: 'Valkyrie AMR', brand: 'Albion', category: 'Hypercar', year: 2026, archetype: 'hyper', soundType: 'v12', price: 46000, defaultColor: '#3cb82c', defaultSecondary: '#14171d', defaultSpoiler: 'swan', defaultWheels: 'aerodisc', stats: { topSpeed: 96, acceleration: 95, handling: 99, braking: 98 }, nitroPower: 95, gears: 7, redlineRpm: 11100, dimensions: { length: 4.86, width: 2.1, height: 1.08, wheelbase: 2.82, wheelRadius: 0.36, cabinLength: 1.84, cabinOffset: 0.25, hoodSlope: 0.45 }, drivetrain: 'RWD' },
+  { id: 'pagani-utopia', name: 'Utopia V12', brand: 'Modena', category: 'Atelier Hypercar', year: 2026, archetype: 'hyper', soundType: 'v12', price: 50000, defaultColor: '#7c3aed', defaultSecondary: '#c2602c', defaultSpoiler: 'lip', defaultWheels: 'turbine', stats: { topSpeed: 95, acceleration: 93, handling: 95, braking: 94 }, nitroPower: 93, gears: 7, redlineRpm: 8800, dimensions: { length: 4.68, width: 2.08, height: 1.15, wheelbase: 2.7, wheelRadius: 0.36, cabinLength: 1.88, cabinOffset: 0.14, hoodSlope: 0.36 }, drivetrain: 'RWD' },
+  { id: 'monarque-1600', name: 'Tourbillon W16', brand: 'Monarque', category: 'Hypercar', year: 2026, archetype: 'hyper', soundType: 'w16', price: 58000, defaultColor: '#0c5be0', defaultSecondary: '#14171d', defaultSpoiler: 'lip', defaultWheels: 'turbine', stats: { topSpeed: 100, acceleration: 98, handling: 89, braking: 93 }, nitroPower: 98, gears: 8, redlineRpm: 9000, dimensions: { length: 4.68, width: 2.12, height: 1.18, wheelbase: 2.74, wheelRadius: 0.37, cabinLength: 1.98, cabinOffset: 0.04, hoodSlope: 0.3 }, drivetrain: 'AWD' },
+  { id: 'nordic-jesko', name: 'Jesko Absolut', brand: 'Nordic', category: 'Megacar', year: 2026, archetype: 'hyper', soundType: 'v8', price: 65000, defaultColor: '#f1f5f9', defaultSecondary: '#f96514', defaultSpoiler: 'formula', defaultWheels: 'aerodisc', stats: { topSpeed: 100, acceleration: 97, handling: 95, braking: 96 }, nitroPower: 100, gears: 8, redlineRpm: 8800, dimensions: { length: 4.74, width: 2.08, height: 1.16, wheelbase: 2.72, wheelRadius: 0.36, cabinLength: 1.88, cabinOffset: 0.16, hoodSlope: 0.4 }, drivetrain: 'RWD' },
+  { id: 'monza-f1x', name: 'F1-X Evolution', brand: 'Monza', category: 'Formula Racer', year: 2026, archetype: 'formula', soundType: 'formula', price: 75000, defaultColor: '#d41f28', defaultSecondary: '#f1f5f9', defaultSpoiler: 'formula', defaultWheels: 'aerodisc', stats: { topSpeed: 98, acceleration: 100, handling: 100, braking: 100 }, nitroPower: 100, gears: 8, redlineRpm: 15000, dimensions: { length: 5.4, width: 2.06, height: 0.96, wheelbase: 3.55, wheelRadius: 0.36, cabinLength: 1.35, cabinOffset: -0.1, hoodSlope: 0.25 }, drivetrain: 'RWD' },
+];
+
+export const getDefaultCustomization = (car: CarDefinition): CarCustomization => ({
+  color: car.defaultColor,
+  secondaryColor: car.defaultSecondary,
+  finish: 'metallic',
+  wheelStyle: car.defaultWheels,
+  wheelColor: '#cbd5e1',
+  spoiler: car.defaultSpoiler,
+  bodyKit: 'stock',
+  neonColor: '',
+});
+5. Exact Copy-Paste Prompts for Each of the 22 Cars
+Use any prompt below directly in your other AI builder (paste the code above too if you want 100% pixel-identical Three.js meshes):
+Bavaria M4 CSL Coupe (bavaria-m4)
+Build a Three.js 3D gt sports coupe (4.82m L × 1.98m W × 1.32m H, wheelbase 2.86m, wheel radius 0.36m, cabin length 2.05m at offset -0.15m) using a multi-station lofted curved chassis shell with pinched mid-waist, swelled fender arches, sloped hood, tinted teardrop glass canopy, body-colored roof cap, carbon side air intakes, stalk wing mirrors, carbon front splitter/side skirts/5-strake rear diffuser, swept dual projector LED headlights, full-width 3D taillight bar with outer pods, quad chrome exhaust tips with twin nitro cones + shockwave ring, metallic glacier white #f1f5f9 paint with #14171d secondary trim, carbon lip spoiler, silver #cbd5e1 10-spoke mesh wheels with red Brembo calipers and drilled rotors, plus interior dash, rotating steering wheel with amber top marker, and blue digital cluster.
+Titan V8 Redeye (titan-hellcat)
+Build a Three.js 3D muscle car (5.02m L × 2.06m W × 1.36m H, wheelbase 2.94m, wheel radius 0.37m, cabin length 2.02m at offset -0.35m) with a wide squared-off lofted muscle body, taller rear deck haunches, carbon hood supercharger intake scoop, dark side vents, tinted teardrop canopy, metallic papaya orange #f96514 paint with #14171d trim, carbon lip spoiler, carbon splitter/skirts/5-strake diffuser, swept dual LED headlights, full-width taillight bar with outer pods, quad chrome exhaust tips with nitro flames + shockwave ring, silver 6-spoke deepdish wheels with red calipers, and full cockpit dash/steering wheel.
+Ronin RX-9 Apex (ronin-rx9)
+Build a Three.js 3D jdm drift coupe (4.50m L × 1.94m W × 1.24m H, wheelbase 2.64m, wheel radius 0.34m, cabin length 1.85m at offset -0.22m) with a compact curved lofted body, tinted teardrop canopy, exposed rear glass louver engine bay with twin amber manifold banks, carbon side intakes/splitter/skirts/5-strake diffuser, metallic cyan #06b6d4 paint with #14171d trim, carbon gt rear wing with body-colored endplates, silver 5spoke wheels with red calipers, dual swept LED headlights, full-width rear lightbar + pods, quad exhaust tips, nitro cones, and cockpit interior.
+Kitsune GT-R Nismo (kitsune-r35)
+Build a Three.js 3D gt AWD track icon (4.74m L × 1.98m W × 1.32m H, wheelbase 2.78m, wheel radius 0.35m, cabin length 2.00m at offset -0.20m) with a sculpted lofted GT chassis, tinted teardrop canopy, body-colored roof panel, carbon side intakes/splitter/skirts/5-strake diffuser, metallic liquid silver #aeb8c4 paint with #dc2626 secondary accent, carbon gt rear wing, signature quad circular ring taillights (two glowing torus rings on each side), dual swept LED headlights, silver 5spoke wheels with red calipers, quad exhaust tips, nitro flames, and cockpit interior.
+Veloce Revuelto V12 (veloce-r12)
+Build a Three.js 3D wedge V12 supercar (4.94m L × 2.12m W × 1.14m H, wheelbase 2.78m, wheel radius 0.37m, cabin length 1.92m at offset +0.24m) with an extreme low-slung wedge lofted shell, pinched waist side intakes, wide rear haunches, tinted teardrop canopy, carbon roof cap, rear glass louver bay revealing twin amber V12 engine banks, aggressive Y-shaped LED DRL headlight blades, full-width rear lightbar + pods, carbon splitter/skirts/5-strake diffuser, metallic yellow #f5b800 paint with #14171d trim, carbon gt rear wing, silver angled 10-spoke turbine wheels with red calipers, quad exhaust tips, shockwave ring, and cockpit interior.
+Veloce Huracan STO (veloce-svj)
+Build a Three.js 3D wedge track V10 supercar (4.62m L × 2.06m W × 1.16m H, wheelbase 2.64m, wheel radius 0.35m, cabin length 1.88m at offset +0.18m) with a sharp low wedge lofted chassis, pinched waist, wide rear haunches, carbon roof cap, exposed rear engine bay with amber manifold banks, Y-shaped LED DRL headlights, rear lightbar + pods, carbon splitter/skirts/diffuser, metallic mantis green #3cb82c paint with #14171d trim, high-mounted carbon swan neck rear wing, silver 10-spoke mesh wheels with red calipers, quad exhaust tips, nitro cones, and cockpit interior.
+Ingolstadt R8 V10 GT (ingolstadt-v10)
+Build a Three.js 3D aero mid-engine supercar (4.50m L × 2.00m W × 1.22m H, wheelbase 2.66m, wheel radius 0.35m, cabin length 1.95m at offset +0.08m) with a fluid curved lofted body, tinted teardrop canopy, body-colored roof panel, exposed rear engine bay with amber V10 banks, carbon side intakes/splitter/skirts/5-strake diffuser, metallic graphite #3c434f paint with #14171d trim, carbon gt wing, dual swept LED headlights, full-width taillight bar + pods, silver angled turbine wheels with red calipers, quad exhaust tips, and cockpit interior.
+Bavaria M8 Competition (bavaria-m8)
+Build a Three.js 3D gt grand tourer (4.86m L × 2.00m W × 1.32m H, wheelbase 2.86m, wheel radius 0.36m, cabin length 2.00m at offset -0.22m) with a long sleek lofted GT body, tinted teardrop canopy, body-colored roof panel, carbon side intakes/splitter/skirts/diffuser, metallic blue #0c5be0 paint with #14171d trim, carbon lip spoiler, swept dual LED headlights, rear lightbar + pods, silver angled turbine wheels with red calipers, quad exhaust tips, nitro flames, and cockpit interior.
+Affalterbach AMG GT Black (affalterbach-gtr)
+Build a Three.js 3D gt track coupe (4.68m L × 2.04m W × 1.26m H, wheelbase 2.66m, wheel radius 0.35m, long hood with cabin length 1.72m pushed far back at offset -0.45m) with a fluid curved lofted body, tinted teardrop canopy, carbon side intakes/splitter/skirts/5-strake diffuser, metallic rose copper #c2602c paint with #14171d trim, high-mounted carbon swan neck rear wing, swept dual LED headlights, rear lightbar + pods, silver 10-spoke mesh wheels with red calipers, quad exhaust tips, and cockpit interior.
+Stuttgart 911 GT3 RS (stuttgart-gt3)
+Build a Three.js 3D gt track coupe (4.58m L × 2.00m W × 1.25m H, wheelbase 2.52m, wheel radius 0.36m, cabin length 1.92m at offset -0.10m) with compact fluid lofted proportions, tinted teardrop canopy, carbon side intakes/splitter/skirts/diffuser, metallic yellow #f5b800 paint with #14171d trim, high-mounted carbon swan neck wing, swept dual LED headlights, full-width rear lightbar + pods, silver 10-spoke mesh wheels with red calipers, quad exhaust tips, and cockpit interior.
+Stuttgart GT2 RS Club (stuttgart-gt2)
+Build a Three.js 3D gt twin-turbo track car (4.60m L × 2.04m W × 1.24m H, wheelbase 2.52m, wheel radius 0.36m, cabin length 1.90m at offset -0.10m) with wide lofted GT fenders, tinted teardrop canopy, carbon side intakes/splitter/skirts/diffuser, metallic silver #aeb8c4 paint with #d41f28 secondary accent, carbon gt wing, swept dual LED headlights, rear lightbar + pods, silver angled turbine wheels with red calipers, quad exhaust tips, and cockpit interior.
+Corvette Z06 Track V8 (stingray-z06)
+Build a Three.js 3D aero mid-engine supercar (4.70m L × 2.04m W × 1.21m H, wheelbase 2.72m, wheel radius 0.36m, cabin length 1.95m at offset +0.14m) with curved lofted body, tinted teardrop canopy, exposed rear engine bay with twin amber V8 banks, carbon side intakes/splitter/skirts/diffuser, metallic blue #0c5be0 paint with #14171d trim, carbon gt wing, swept dual LED headlights, rear lightbar + pods, silver 5spoke wheels with red calipers, quad exhaust tips, and cockpit interior.
+Scuderia SF90 Stradale (scuderia-f90)
+Build a Three.js 3D aero hybrid supercar (4.72m L × 2.04m W × 1.16m H, wheelbase 2.66m, wheel radius 0.35m, cabin length 1.92m at offset +0.18m) with sleek lofted aero body, tinted teardrop canopy, exposed rear engine bay with amber manifold banks, carbon side intakes/splitter/skirts/5-strake diffuser, metallic rosso red #d41f28 paint with #14171d trim, carbon lip spoiler, signature quad circular ring taillights (two glowing torus rings per side), silver 5spoke wheels with yellow #f5b800 Brembo calipers, dual swept LED headlights, quad exhaust tips, and cockpit interior.
+Scuderia Daytona SP3 (scuderia-daytona)
+Build a Three.js 3D hyper V12 hypercar (4.76m L × 2.08m W × 1.12m H, wheelbase 2.68m, wheel radius 0.36m, cabin length 1.88m at offset +0.16m) with ultra-low dramatic pinched-waist lofted hypercar bodywork, swelled rear haunches, carbon roof cap, exposed rear engine bay with amber V12 banks, carbon side intakes/splitter/skirts/diffuser, metallic rosso red #d41f28 paint with #f1f5f9 secondary accent, wingless (none) clean rear deck, swept dual LED headlights, full-width rear lightbar + pods, silver 5spoke wheels with yellow #f5b800 calipers, quad exhaust tips, and cockpit interior.
+Apex 765LT Spider (apex-765lt)
+Build a Three.js 3D aero track supercar (4.66m L × 2.04m W × 1.18m H, wheelbase 2.68m, wheel radius 0.35m, cabin length 1.88m at offset +0.18m) with curved lofted body, tinted teardrop canopy, exposed rear engine bay with twin amber banks, carbon side intakes/splitter/skirts/5-strake diffuser, metallic papaya orange #f96514 paint with #14171d trim, high-mounted carbon swan neck rear wing, swept dual LED headlights, rear lightbar + pods, silver angled turbine wheels with red calipers, quad exhaust tips, and cockpit interior.
+Apex Solus GT (apex-p1)
+Build a Three.js 3D hyper track hypercar (4.80m L × 2.08m W × 1.08m H, wheelbase 2.74m, wheel radius 0.36m, compact canopy length 1.72m at offset +0.15m) with ultra-low extreme pinched-waist lofted hypercar body, wide haunches, carbon roof cap, exposed rear engine bay with amber banks, carbon aero skirts/splitter/diffuser, metallic papaya orange #f96514 paint with #f1f5f9 accent, dual-element DRS formula rear wing with body-colored endplates, solid silver aerodisc wheels with red calipers, swept dual LED headlights, rear lightbar + pods, quad exhaust tips, and cockpit interior.
+Voltaira Nevera E-GT (voltaira-egt)
+Build a Three.js 3D ev electric hypercar (4.78m L × 2.06m W × 1.19m H, wheelbase 2.74m, wheel radius 0.36m, cabin length 2.10m at offset +0.12m) with fluid lofted chassis, tinted teardrop canopy, exposed rear louver bay, signature single full-width continuous front LED lightbar, full-width rear lightbar + pods, carbon side intakes/splitter/skirts/5-strake diffuser, metallic electric cyan #06b6d4 paint with #0f172a trim, carbon lip spoiler, solid silver aerodisc wheels with red calipers, quad exhaust tips with nitro cones/shockwave ring, and cockpit interior.
+Albion Valkyrie AMR (albion-valkyrie)
+Build a Three.js 3D hyper V12 hypercar (4.86m L × 2.10m W × 1.08m H, wheelbase 2.82m, wheel radius 0.36m, cabin length 1.84m at offset +0.25m) with ultra-low pinched-waist lofted hypercar shell, wide haunches, carbon roof cap, exposed rear engine bay with twin amber V12 banks, carbon splitter/skirts/diffuser, metallic green #3cb82c paint with #14171d trim, high-mounted carbon swan neck wing, solid silver aerodisc wheels with red calipers, dual swept LED headlights, rear lightbar + pods, quad exhaust tips, and cockpit interior.
+Modena Utopia V12 (pagani-utopia)
+Build a Three.js 3D hyper atelier hypercar (4.68m L × 2.08m W × 1.15m H, wheelbase 2.70m, wheel radius 0.36m, cabin length 1.88m at offset +0.14m) with sculpted pinched-waist lofted hypercar body, wide rear haunches, carbon roof cap, exposed rear V12 bay with amber banks, carbon side intakes/splitter/skirts/5-strake diffuser, metallic ultraviolet purple #7c3aed paint with copper #c2602c secondary trim, carbon lip spoiler, silver angled turbine wheels with red calipers, dual swept LED headlights, rear lightbar + pods, quad exhaust tips, and cockpit interior.
+Monarque Tourbillon W16 (monarque-1600)
+Build a Three.js 3D hyper W16 hypercar (4.68m L × 2.12m W × 1.18m H, wheelbase 2.74m, wheel radius 0.37m, cabin length 1.98m at offset +0.04m) with wide muscular pinched-waist lofted hypercar body, carbon roof cap, exposed rear engine bay with amber manifold banks, carbon side intakes/splitter/skirts/diffuser, metallic deep blue #0c5be0 paint with #14171d trim, carbon lip spoiler, silver angled turbine wheels with red calipers, dual swept LED headlights, rear lightbar + pods, quad exhaust tips, and cockpit interior.
+Nordic Jesko Absolut (nordic-jesko)
+Build a Three.js 3D hyper megacar (4.74m L × 2.08m W × 1.16m H, wheelbase 2.72m, wheel radius 0.36m, cabin length 1.88m at offset +0.16m) with sleek pinched-waist lofted hypercar shell, wide haunches, carbon roof cap, exposed rear V8 bay with amber banks, carbon side intakes/splitter/skirts/diffuser, metallic glacier white #f1f5f9 paint with orange #f96514 secondary accent, dual-plane DRS formula rear wing with body-colored endplates, solid silver aerodisc wheels with red calipers, dual swept LED headlights, rear lightbar + pods, quad exhaust tips, and cockpit interior.
+Monza F1-X Evolution (monza-f1x)
+Build a Three.js 3D formula open-wheel racer (5.40m L × 2.06m W × 0.96m H, wheelbase 3.55m, wheel radius 0.36m, wide exposed tires 0.44m) using a beveled extruded center monocoque fuselage, wide low carbon front wing with red endplates, dual rectangular sidepods with dark air intakes, cockpit Halo safety hoop + strut, glossy white driver helmet with reflective cyan visor, vertical rear rain brake light, single center chrome exhaust tip with nitro flame + shockwave ring, dual-element DRS formula rear wing with tall endplates, 5-strake carbon diffuser, metallic rosso red #d41f28 paint with #f1f5f9 accent, and solid silver aerodisc wheels with yellow #f5b800 calipers.

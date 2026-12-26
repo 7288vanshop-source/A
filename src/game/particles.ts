@@ -238,7 +238,7 @@ export class ParticlePool {
   }
 
   public emitNitro(pos: THREE.Vector3, stage: 1 | 2 | 3): void {
-    const hex = stage === 3 ? 0xc084fc : stage === 2 ? 0xf59e0b : 0x38bdf8;
+    const hex = stage === 3 ? 0xff1e1e : stage === 2 ? 0xdc2626 : 0xef4444;
     this.spawn(
       pos,
       new THREE.Vector3(
@@ -248,11 +248,75 @@ export class ParticlePool {
       ),
       hex,
       0.22,
-      stage === 3 ? 1.1 : 0.78,
+      stage === 3 ? 1.15 : 0.82,
       -2.4,
       0,
       4
     );
+  }
+
+  public emitWaterSpray(pos: THREE.Vector3, tan: THREE.Vector3): void {
+    this.spawn(
+      pos,
+      new THREE.Vector3(
+        -tan.x * 5.5 + (Math.random() - 0.5) * 2.8,
+        1.4 + Math.random() * 1.9,
+        -tan.z * 5.5 + (Math.random() - 0.5) * 2.8
+      ),
+      0xcbe7f7,
+      0.34,
+      0.78,
+      2.2,
+      -4.5,
+      2.5
+    );
+  }
+
+  public emitWallScrapeShower(
+    pos: THREE.Vector3,
+    awayRight: THREE.Vector3,
+    tan: THREE.Vector3,
+    intensity = 1
+  ): void {
+    const count = Math.round(5 + intensity * 4);
+    for (let i = 0; i < count; i++) {
+      const hex = i % 3 === 0 ? 0xffffff : i % 3 === 1 ? 0xfef08a : 0xf97316;
+      const spreadOut = 4 + Math.random() * 9 * intensity;
+      const back = -12 - Math.random() * 12;
+      this.spawn(
+        pos,
+        new THREE.Vector3(
+          awayRight.x * spreadOut + tan.x * back,
+          2.2 + Math.random() * 7.5,
+          awayRight.z * spreadOut + tan.z * back
+        ),
+        hex,
+        0.28 + Math.random() * 0.16,
+        0.48,
+        -1.35,
+        -24,
+        14
+      );
+    }
+  }
+
+  public emitShiftPop(pos: THREE.Vector3, tan: THREE.Vector3): void {
+    for (let i = 0; i < 4; i++) {
+      this.spawn(
+        pos,
+        new THREE.Vector3(
+          -tan.x * (7 + Math.random() * 5) + (Math.random() - 0.5) * 1.8,
+          (Math.random() - 0.3) * 1.4,
+          -tan.z * (7 + Math.random() * 5) + (Math.random() - 0.5) * 1.8
+        ),
+        i % 2 === 0 ? 0xf97316 : 0x38bdf8,
+        0.18,
+        0.72,
+        -2.2,
+        0,
+        8
+      );
+    }
   }
 
   public update(dt: number): void {

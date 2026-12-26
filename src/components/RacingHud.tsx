@@ -1,4 +1,4 @@
-import { Camera, Flame, Pause, Volume2, VolumeX } from 'lucide-react';
+import { Aperture, Camera, Flame, Lightbulb, Pause, Volume2, VolumeX } from 'lucide-react';
 import { BuiltTrackSummary, HudNotification, HudSnapshot } from '../game/types';
 import { TrackMinimap } from './TrackMinimap';
 
@@ -10,7 +10,9 @@ interface RacingHudProps {
   onPause: () => void;
   onCycleCamera: () => void;
   onToggleMute: () => void;
-  onTouchControl: (control: 'left' | 'right' | 'brake' | 'drift' | 'nitro', active: boolean) => void;
+  onToggleHeadlights: () => void;
+  onTogglePhotoMode: () => void;
+  onTouchControl: (control: 'left' | 'right' | 'gas' | 'brake' | 'drift' | 'nitro', active: boolean) => void;
 }
 
 function formatRaceTime(sec: number): string {
@@ -36,25 +38,46 @@ export function RacingHud({
   onPause,
   onCycleCamera,
   onToggleMute,
+  onToggleHeadlights,
+  onTogglePhotoMode,
   onTouchControl,
 }: RacingHudProps) {
+  const speedLineOpacity =
+    hud.nitroStage === 3
+      ? 0.55
+      : hud.nitroStage > 0
+        ? 0.36
+        : Math.max(0, Math.min(0.32, (hud.speedKmh - 260) / 360));
   const nitroFill = Math.max(0, Math.min(100, hud.nitro));
   const arcTotal = 264;
   const arcDash = (nitroFill / 100) * arcTotal;
   const nitroStroke =
     hud.nitroStage === 3
-      ? '#c084fc'
+      ? '#ff1e1e'
       : hud.nitroStage === 2
-        ? '#f59e0b'
+        ? '#dc2626'
         : hud.nitro >= 92
-          ? '#a855f7'
-          : '#38bdf8';
+          ? '#ef4444'
+          : '#b91c1c';
 
   const perfectActive = hud.perfectWindowActive;
   const perfectProg = Math.max(0, Math.min(1, hud.perfectWindowProgress));
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:p-4">
+      {/* High-speed & nitro radial speed-lines overlay */}
+      {speedLineOpacity > 0.03 && (
+        <div
+          className="pointer-events-none fixed inset-0 -z-10"
+          style={{
+            opacity: speedLineOpacity,
+            backgroundImage:
+              'repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,0.22) 0deg 0.8deg, transparent 0.8deg 14deg)',
+            WebkitMaskImage: 'radial-gradient(circle at 50% 50%, transparent 46%, black 92%)',
+            maskImage: 'radial-gradient(circle at 50% 50%, transparent 46%, black 92%)',
+          }}
+        />
+      )}
       {/* Collision impact vignette pulse */}
       {Boolean(hud.crashFlash && hud.crashFlash > 0.02) && (
         <div
@@ -66,64 +89,85 @@ export function RacingHud({
         />
       )}
       {/* Top Bar */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start justify-between gap-2 sm:gap-4">
         {/* Top-Left: Pause + Position */}
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-3 pointer-events-auto">
+        <div className="flex flex-col gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 pointer-events-auto">
             <button
               type="button"
               onClick={onPause}
               aria-label="Pause Race"
-              className="w-11 h-11 flex items-center justify-center bg-[rgba(8,13,22,0.78)] border border-white/20 text-amber-400 hover:bg-amber-400 hover:text-slate-950 transition-colors cursor-pointer"
+              className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center bg-[rgba(8,13,22,0.78)] border border-white/20 text-amber-400 hover:bg-amber-400 hover:text-slate-950 transition-colors cursor-pointer"
             >
-              <Pause className="w-5 h-5 fill-current" />
+              <Pause className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
             </button>
 
-            <div className="font-display italic font-bold -skew-x-6 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
-              <span className="text-4xl leading-none text-amber-400 tabular-nums">
-                {hud.position}
-              </span>
-              <span className="text-xl text-white/90 tabular-nums">/{hud.totalRacers}</span>
-              <span className="ml-1.5 text-sm tracking-wider text-white/85">POS</span>
+            <div className="flex flex-col">
+              <div className="font-display italic font-bold -skew-x-6 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+                <span className="text-3xl sm:text-4xl [@media(max-height:500px)]:text-2xl leading-none text-amber-400 tabular-nums">
+                  {hud.position}
+                </span>
+                <span className="text-base sm:text-xl text-white/90 tabular-nums">/{hud.totalRacers}</span>
+                <span className="ml-1 text-xs sm:text-sm tracking-wider text-white/85">POS</span>
+              </div>
+              <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono tabular-nums drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+                {typeof hud.gapToLeaderSec === 'number' && (
+                  <span className={hud.gapToLeaderSec >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                    {hud.gapToLeaderSec >= 0 ? `+${hud.gapToLeaderSec.toFixed(1)}s` : `${hud.gapToLeaderSec.toFixed(1)}s`}
+                  </span>
+                )}
+                {hud.isWetTrack && (
+                  <span className="px-1.5 py-0.5 bg-sky-500/25 border border-sky-400/50 text-sky-200 tracking-wider">
+                    WET
+                  </span>
+                )}
+                {hud.hasGhost && (
+                  <span className="px-1.5 py-0.5 bg-cyan-500/20 border border-cyan-300/45 text-cyan-200 tracking-wider">
+                    GHOST
+                  </span>
+                )}
+                {hud.slipstreamActive && (
+                  <span className="px-1.5 py-0.5 bg-amber-400/25 border border-amber-300 text-amber-200 font-bold tracking-wider">
+                    DRAFT
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Live 2D Track Minimap with moving blips */}
-          <TrackMinimap
-            summary={summary}
-            accentColor={accentColor}
-            trackName={trackName}
-            blips={hud.blips}
-            compact
-          />
+          <div data-ls="hud-minimap" className="hidden sm:block [@media(max-height:430px)]:hidden">
+            <TrackMinimap
+              summary={summary}
+              accentColor={accentColor}
+              trackName={trackName}
+              blips={hud.blips}
+              compact
+            />
+          </div>
         </div>
 
         {/* Top-Center: Speedometer + Curved Nitro Arc */}
         <div className="flex flex-col items-center -mt-1">
-          <div className="flex items-baseline gap-2 font-display italic font-bold -skew-x-6 drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)]">
+          <div className="flex items-baseline gap-1.5 sm:gap-2 font-display italic font-bold -skew-x-6 drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)]">
             <span
-              className={`text-5xl leading-none tabular-nums ${
-                hud.nitroStage === 3
-                  ? 'text-violet-300'
-                  : hud.nitroStage === 2
-                    ? 'text-amber-300'
-                    : hud.nitroStage === 1
-                      ? 'text-sky-300'
-                      : 'text-amber-400'
+              data-ls="hud-speed"
+              className={`text-3xl sm:text-5xl [@media(max-height:500px)]:text-3xl leading-none tabular-nums ${
+                hud.nitroStage > 0 ? 'text-red-400' : 'text-amber-400'
               }`}
             >
               {hud.speedKmh}
             </span>
             <div className="flex flex-col leading-none">
-              <span className="text-xs text-amber-200/90 tracking-wider">km/h</span>
-              <span className="text-[11px] font-mono text-slate-300 mt-0.5 tabular-nums">
+              <span className="text-[10px] sm:text-xs text-amber-200/90 tracking-wider">km/h</span>
+              <span className="text-[10px] sm:text-[11px] font-mono text-slate-300 mt-0.5 tabular-nums">
                 G{hud.gear}
               </span>
             </div>
           </div>
 
           {/* Curved Nitro Bar */}
-          <div className="relative w-[280px] h-[34px] -mt-0.5">
+          <div data-ls="hud-nitro" className="relative w-[170px] sm:w-[260px] md:w-[280px] [@media(max-height:500px)]:w-[190px] h-[24px] sm:h-[34px] [@media(max-height:500px)]:h-[24px] -mt-0.5">
             <svg viewBox="0 0 280 34" className="w-full h-full overflow-visible">
               {/* Background arc track */}
               <path
@@ -192,6 +236,28 @@ export function RacingHud({
             </button>
             <button
               type="button"
+              onClick={onToggleHeadlights}
+              aria-label={hud.headlightsOn ? 'Turn Off Headlights' : 'Turn On Headlights'}
+              title="Toggle Headlights (L)"
+              className={`w-10 h-10 flex items-center justify-center border transition-colors cursor-pointer ${
+                hud.headlightsOn
+                  ? 'bg-amber-400 border-amber-300 text-slate-950'
+                  : 'bg-[rgba(8,13,22,0.78)] border-white/20 text-slate-200 hover:bg-white hover:text-slate-950'
+              }`}
+            >
+              <Lightbulb className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onTogglePhotoMode}
+              aria-label="Open Photo Mode"
+              title="Photo Mode (F)"
+              className="w-10 h-10 flex items-center justify-center bg-[rgba(8,13,22,0.78)] border border-white/20 text-sky-300 hover:bg-sky-400 hover:text-slate-950 transition-colors cursor-pointer"
+            >
+              <Aperture className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={onToggleMute}
               aria-label={hud.muted ? 'Unmute Audio' : 'Mute Audio'}
               title="Toggle Mute (M)"
@@ -249,7 +315,7 @@ export function RacingHud({
       </div>
 
       {/* Bottom Controls: Touch Buttons on Mobile/Tablet OR Flat Desktop Key Hint */}
-      <div className="flex items-end justify-between gap-4">
+      <div data-ls="hud-bottom" className="flex items-end justify-between gap-3 sm:gap-4 pb-5 sm:pb-0 [@media(max-height:500px)]:pb-3">
         {hud.isTouchDevice ? (
           <>
             <div className="flex gap-2 pointer-events-auto touch-none">
@@ -260,7 +326,7 @@ export function RacingHud({
                 onPointerLeave={() => onTouchControl('left', false)}
                 onPointerCancel={() => onTouchControl('left', false)}
                 aria-label="Steer Left"
-                className="w-16 h-16 bg-[rgba(8,13,22,0.75)] border border-white/25 text-white font-display font-bold text-2xl active:bg-amber-400 active:text-slate-950"
+                className="w-14 h-14 sm:w-16 sm:h-16 bg-[rgba(8,13,22,0.75)] border border-white/25 text-white font-display font-bold text-2xl active:bg-amber-400 active:text-slate-950"
               >
                 ‹
               </button>
@@ -271,7 +337,7 @@ export function RacingHud({
                 onPointerLeave={() => onTouchControl('right', false)}
                 onPointerCancel={() => onTouchControl('right', false)}
                 aria-label="Steer Right"
-                className="w-16 h-16 bg-[rgba(8,13,22,0.75)] border border-white/25 text-white font-display font-bold text-2xl active:bg-amber-400 active:text-slate-950"
+                className="w-14 h-14 sm:w-16 sm:h-16 bg-[rgba(8,13,22,0.75)] border border-white/25 text-white font-display font-bold text-2xl active:bg-amber-400 active:text-slate-950"
               >
                 ›
               </button>
@@ -279,12 +345,23 @@ export function RacingHud({
             <div className="flex gap-2 pointer-events-auto touch-none">
               <button
                 type="button"
+                onPointerDown={() => onTouchControl('brake', true)}
+                onPointerUp={() => onTouchControl('brake', false)}
+                onPointerLeave={() => onTouchControl('brake', false)}
+                onPointerCancel={() => onTouchControl('brake', false)}
+                aria-label="Brake"
+                className="w-12 h-14 sm:w-14 sm:h-16 bg-[rgba(127,29,29,0.58)] border border-rose-400/50 text-rose-100 font-display font-bold text-[10px] tracking-wider active:bg-rose-500 active:text-white"
+              >
+                BRAKE
+              </button>
+              <button
+                type="button"
                 onPointerDown={() => onTouchControl('drift', true)}
                 onPointerUp={() => onTouchControl('drift', false)}
                 onPointerLeave={() => onTouchControl('drift', false)}
                 onPointerCancel={() => onTouchControl('drift', false)}
                 aria-label="Drift"
-                className="w-16 h-16 bg-[rgba(8,13,22,0.75)] border border-white/25 text-amber-300 font-display font-bold text-xs tracking-wider active:bg-amber-400 active:text-slate-950"
+                className="w-12 h-14 sm:w-14 sm:h-16 bg-[rgba(8,13,22,0.75)] border border-white/25 text-amber-300 font-display font-bold text-[10px] tracking-wider active:bg-amber-400 active:text-slate-950"
               >
                 DRIFT
               </button>
@@ -295,15 +372,26 @@ export function RacingHud({
                 onPointerLeave={() => onTouchControl('nitro', false)}
                 onPointerCancel={() => onTouchControl('nitro', false)}
                 aria-label="Nitro Boost"
-                className="w-16 h-16 bg-[rgba(14,165,233,0.42)] border border-sky-300 text-white font-display font-bold flex items-center justify-center active:bg-amber-400 active:text-slate-950"
+                className="w-12 h-14 sm:w-14 sm:h-16 bg-[rgba(220,38,38,0.52)] border border-red-400 text-white font-display font-bold flex items-center justify-center active:bg-red-500"
               >
-                <Flame className="w-7 h-7" />
+                <Flame className="w-6 h-6" />
+              </button>
+              <button
+                type="button"
+                onPointerDown={() => onTouchControl('gas', true)}
+                onPointerUp={() => onTouchControl('gas', false)}
+                onPointerLeave={() => onTouchControl('gas', false)}
+                onPointerCancel={() => onTouchControl('gas', false)}
+                aria-label="Accelerate"
+                className="w-14 h-14 sm:w-16 sm:h-16 bg-[rgba(16,185,129,0.52)] border border-emerald-300 text-white font-display font-bold text-[11px] tracking-wider active:bg-emerald-400 active:text-slate-950"
+              >
+                GAS
               </button>
             </div>
           </>
         ) : (
           <div className="w-full mb-6 flex items-center justify-center text-[11px] font-mono text-slate-200/80 tracking-wider drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-            A/D or ◀/▶ Steer · S Brake · Shift Drift · Space Nitro · V Camera · Esc Pause
+            W/▲ Gas · S/▼ Brake · A/D or ◀/▶ Steer · Shift Drift · Space Nitro · L Lights · V Cam · F Photo · Esc Pause
           </div>
         )}
       </div>

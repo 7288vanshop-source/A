@@ -1,10 +1,11 @@
-import { Map, RotateCcw, Trophy } from 'lucide-react';
+import { Home, RotateCcw, Trophy } from 'lucide-react';
+import { formatMoney } from '../game/playerProfile';
 import { RaceResultsData } from '../game/types';
 
 interface ResultsModalProps {
   results: RaceResultsData;
   onRaceAgain: () => void;
-  onSelectTrack: () => void;
+  onHome: () => void;
 }
 
 function formatTime(sec: number): string {
@@ -21,10 +22,10 @@ function ordinal(n: number): string {
   return 'TH';
 }
 
-export function ResultsModal({ results, onRaceAgain, onSelectTrack }: ResultsModalProps) {
+export function ResultsModal({ results, onRaceAgain, onHome }: ResultsModalProps) {
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[rgba(4,7,14,0.78)] p-4">
-      <div className="w-full max-w-lg bg-[rgba(10,16,28,0.96)] border border-white/20 p-6 flex flex-col gap-5 max-h-[92vh] overflow-y-auto">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[rgba(4,7,14,0.78)] p-3 sm:p-4">
+      <div className="w-full max-w-lg bg-[rgba(10,16,28,0.96)] border border-white/20 p-4 sm:p-6 flex flex-col gap-3.5 sm:gap-5 max-h-[90dvh] overflow-y-auto">
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
           <div>
             <div className="text-[10px] font-mono tracking-widest text-slate-400 uppercase">
@@ -48,6 +49,11 @@ export function ResultsModal({ results, onRaceAgain, onSelectTrack }: ResultsMod
               <Trophy className="w-3 h-3" />
               {results.isNewBest ? 'NEW BEST!' : `Best ${formatTime(results.bestTimeSec)}`}
             </div>
+            {typeof results.rewardMoney === 'number' && results.rewardMoney > 0 && (
+              <div className="mt-1.5 inline-flex items-center px-2 py-0.5 bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 font-mono text-xs font-bold tabular-nums">
+                +{formatMoney(results.rewardMoney)}
+              </div>
+            )}
           </div>
         </div>
 
@@ -85,6 +91,24 @@ export function ResultsModal({ results, onRaceAgain, onSelectTrack }: ResultsMod
           </div>
         </div>
 
+        {(results.ghostSaved || (results.bonuses && results.bonuses.length > 0)) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {results.ghostSaved && (
+              <span className="px-2 py-0.5 bg-cyan-500/20 border border-cyan-300/45 text-cyan-200 font-mono text-[10px] font-bold uppercase tracking-wider">
+                GHOST SAVED
+              </span>
+            )}
+            {results.bonuses?.map((b) => (
+              <span
+                key={b.label}
+                className="px-2 py-0.5 bg-amber-400/15 border border-amber-400/45 text-amber-200 font-mono text-[10px] uppercase tracking-wider tabular-nums"
+              >
+                {b.label} +{formatMoney(b.reward)}
+              </span>
+            ))}
+          </div>
+        )}
+
         {/* Standings Table */}
         <div className="flex flex-col divide-y divide-white/[0.07] border border-white/10">
           {results.standings.map((row) => (
@@ -111,11 +135,11 @@ export function ResultsModal({ results, onRaceAgain, onSelectTrack }: ResultsMod
         <div className="grid grid-cols-2 gap-3 pt-1">
           <button
             type="button"
-            onClick={onSelectTrack}
+            onClick={onHome}
             className="h-11 flex items-center justify-center gap-2 border border-white/25 hover:bg-white/10 text-white font-display font-semibold tracking-wider uppercase text-xs transition-colors cursor-pointer"
           >
-            <Map className="w-4 h-4" />
-            Select Track
+            <Home className="w-4 h-4" />
+            HOME
           </button>
           <button
             type="button"

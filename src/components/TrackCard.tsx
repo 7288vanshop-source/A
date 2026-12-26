@@ -27,7 +27,8 @@ export function TrackCard({
     <button
       type="button"
       onClick={() => onSelect(track.id)}
-      className={`group shrink-0 w-[264px] sm:w-[288px] aspect-video relative overflow-hidden text-left transition-all duration-200 cursor-pointer border-2 ${
+      data-ls="track-card"
+      className={`group shrink-0 w-[160px] sm:w-[216px] md:w-[264px] lg:w-[288px] 2xl:w-[320px] [@media(max-height:500px)]:w-[144px] aspect-video relative overflow-hidden text-left transition-all duration-200 cursor-pointer border-2 ${
         selected
           ? 'border-cyan-400 shadow-[0_0_24px_rgba(34,211,238,0.4)] -translate-y-1'
           : 'border-white/15 hover:border-amber-400/70 hover:-translate-y-0.5'

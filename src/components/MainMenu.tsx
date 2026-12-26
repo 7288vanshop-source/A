@@ -1,9 +1,13 @@
-import { Info, Play, Settings, X } from 'lucide-react';
+import { DollarSign, Info, Pencil, Play, Settings, X } from 'lucide-react';
 import { useState } from 'react';
+import { formatMoney } from '../game/playerProfile';
 import { GameSettings, GraphicsQuality } from '../game/types';
 
 interface MainMenuProps {
   settings: GameSettings;
+  playerName: string;
+  playerMoney: number;
+  onUpdatePlayerName: (name: string) => void;
   onUpdateSettings: (next: GameSettings) => void;
   onPlayRace: () => void;
 }
@@ -15,11 +19,27 @@ const RES_OPTIONS: Array<{ value: 0.75 | 1 | 1.25; label: string }> = [
   { value: 1.25, label: '125%' },
 ];
 
-export function MainMenu({ settings, onUpdateSettings, onPlayRace }: MainMenuProps) {
+export function MainMenu({
+  settings,
+  playerName,
+  playerMoney,
+  onUpdatePlayerName,
+  onUpdateSettings,
+  onPlayRace,
+}: MainMenuProps) {
   const [modal, setModal] = useState<'none' | 'settings' | 'about'>('none');
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(playerName);
+
+  const commitName = () => {
+    const clean = nameDraft.trim().slice(0, 18) || 'RACER';
+    onUpdatePlayerName(clean);
+    setNameDraft(clean);
+    setEditingName(false);
+  };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#05080f] text-white select-none">
+    <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#05080f] text-white select-none">
       {/* Full-screen crystal-clear looping video background (video only) */}
       <video
         autoPlay
@@ -37,80 +57,124 @@ export function MainMenu({ settings, onUpdateSettings, onPlayRace }: MainMenuPro
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#05080f]/65 via-transparent to-[#05080f]/25" />
 
       {/* Main Layout */}
-      <div className="relative z-10 h-full flex flex-col justify-between p-6 md:p-10 lg:p-12">
+      <div data-ls="menu-pad" className="relative z-10 h-full flex flex-col justify-between p-4 sm:p-6 md:p-10 lg:p-12 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2.25rem,calc(env(safe-area-inset-bottom)+1.75rem))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] [@media(max-height:500px)]:py-3 [@media(max-height:500px)]:pb-7">
         {/* Top Wordmark */}
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-2 text-[11px] font-mono tracking-[0.28em] text-cyan-300 uppercase mb-2">
-              <span className="inline-block w-6 h-[2px] bg-cyan-400" />
+            <div className="inline-flex items-center gap-2 text-[10px] sm:text-[11px] font-mono tracking-[0.26em] text-cyan-300 uppercase mb-1.5 [@media(max-height:500px)]:mb-0.5">
+              <span className="inline-block w-5 sm:w-6 h-[2px] bg-cyan-400" />
               Arcade Racing Series
             </div>
-            <h1 className="font-display italic font-bold text-5xl sm:text-6xl lg:text-7xl tracking-tight leading-[0.92] drop-shadow-[0_6px_28px_rgba(0,0,0,0.85)]">
+            <h1 data-ls="menu-title" className="font-display italic font-bold text-4xl sm:text-6xl lg:text-7xl 2xl:text-8xl [@media(max-height:500px)]:text-4xl tracking-tight leading-[0.92] drop-shadow-[0_6px_28px_rgba(0,0,0,0.85)]">
               PROJECT
               <br />
               <span className="text-amber-400">VELOCITY</span>
             </h1>
           </div>
 
-          <div className="hidden sm:block text-right font-mono text-[11px] text-slate-200/80 tracking-wider bg-[rgba(6,10,18,0.55)] border border-white/15 px-3.5 py-2">
-            <div className="text-cyan-300 font-semibold">17 VEHICLES</div>
-            <div className="text-slate-300 mt-0.5">10 CLOSED CIRCUITS</div>
+          <div className="flex flex-col items-end gap-2 shrink-0">
+            <div className="flex items-center gap-2 bg-[rgba(6,10,18,0.72)] border border-emerald-400/35 px-3 py-1.5 font-mono text-xs sm:text-sm font-bold text-emerald-300 tabular-nums">
+              <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
+              {formatMoney(playerMoney).replace('$', '')}
+            </div>
+            <div className="flex items-center gap-1.5 bg-[rgba(6,10,18,0.72)] border border-white/15 px-2.5 py-1 font-mono text-[11px] text-slate-200">
+              {editingName ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    commitName();
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={nameDraft}
+                    maxLength={18}
+                    autoFocus
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    onBlur={commitName}
+                    aria-label="Edit driver name"
+                    className="w-28 bg-slate-900 border border-cyan-400/60 px-1.5 py-0.5 text-[11px] text-white outline-none"
+                  />
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNameDraft(playerName);
+                    setEditingName(true);
+                  }}
+                  className="flex items-center gap-1.5 hover:text-cyan-300 transition-colors cursor-pointer"
+                  title="Edit Driver Name"
+                >
+                  <span className="text-slate-400">DRIVER:</span>
+                  <span className="text-amber-300 font-bold max-w-[120px] truncate">{playerName}</span>
+                  <Pencil className="w-3 h-3 text-cyan-300" />
+                </button>
+              )}
+            </div>
+            <div className="hidden sm:block text-right font-mono text-[10px] text-slate-300/80 tracking-wider bg-[rgba(6,10,18,0.52)] border border-white/10 px-3 py-1">
+              18 VEHICLES · 10 CIRCUITS
+            </div>
           </div>
         </div>
 
-        {/* Bottom Horizontal Menu Strip (echoing sleek AAA racing layout) */}
-        <div className="flex flex-col gap-5">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-3xl">
+        {/* Bottom Horizontal Menu Strip */}
+        <div className="flex flex-col gap-3 sm:gap-4 [@media(max-height:500px)]:gap-2">
+          <div data-ls="menu-grid" className="grid grid-cols-1 landscape:grid-cols-3 sm:grid-cols-3 gap-2.5 sm:gap-3 max-w-3xl xl:max-w-4xl 2xl:max-w-5xl">
             <button
               type="button"
               onClick={onPlayRace}
-              className="group relative h-20 px-6 flex items-center justify-between bg-amber-400 hover:bg-amber-300 text-slate-950 transition-all cursor-pointer border-2 border-amber-300 shadow-[0_0_32px_rgba(251,191,36,0.3)]"
+              data-ls="menu-btn"
+              className="group relative h-14 sm:h-20 [@media(max-height:500px)]:h-14 px-4 sm:px-6 flex items-center justify-between bg-amber-400 hover:bg-amber-300 text-slate-950 transition-all cursor-pointer border-2 border-amber-300 shadow-[0_0_32px_rgba(251,191,36,0.3)]"
             >
-              <div className="text-left">
-                <div className="font-display italic font-bold text-2xl tracking-wider leading-none">
+              <div className="text-left min-w-0">
+                <div className="font-display italic font-bold text-lg sm:text-2xl [@media(max-height:500px)]:text-lg tracking-wider leading-none whitespace-nowrap">
                   PLAY RACE
                 </div>
-                <div className="text-[10px] font-mono font-semibold tracking-widest uppercase text-slate-900/75 mt-1.5">
+                <div className="text-[10px] font-mono font-semibold tracking-widest uppercase text-slate-900/75 mt-1 truncate">
                   Select Car & Circuit
                 </div>
               </div>
-              <Play className="w-6 h-6 fill-current transition-transform group-hover:translate-x-1" />
+              <Play className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 fill-current transition-transform group-hover:translate-x-1" />
             </button>
 
             <button
               type="button"
               onClick={() => setModal('settings')}
-              className="group h-20 px-6 flex items-center justify-between bg-[rgba(10,14,24,0.82)] hover:bg-[rgba(16,24,42,0.92)] text-white border border-white/20 hover:border-cyan-400/70 transition-all cursor-pointer"
+              data-ls="menu-btn"
+              className="group h-14 sm:h-20 [@media(max-height:500px)]:h-14 px-4 sm:px-6 flex items-center justify-between bg-[rgba(10,14,24,0.82)] hover:bg-[rgba(16,24,42,0.92)] text-white border border-white/20 hover:border-cyan-400/70 transition-all cursor-pointer"
             >
-              <div className="text-left">
-                <div className="font-display italic font-bold text-xl tracking-wider leading-none">
+              <div className="text-left min-w-0">
+                <div className="font-display italic font-bold text-base sm:text-xl [@media(max-height:500px)]:text-base tracking-wider leading-none whitespace-nowrap">
                   SETTINGS
                 </div>
-                <div className="text-[10px] font-mono tracking-widest uppercase text-slate-400 mt-1.5">
-                  Graphics & Controls
+                <div className="text-[10px] font-mono tracking-widest uppercase text-slate-400 mt-1 truncate">
+                  Graphics & Audio
                 </div>
               </div>
-              <Settings className="w-5 h-5 text-cyan-300 transition-transform group-hover:rotate-45" />
+              <Settings className="w-5 h-5 shrink-0 text-cyan-300 transition-transform group-hover:rotate-45" />
             </button>
 
             <button
               type="button"
               onClick={() => setModal('about')}
-              className="group h-20 px-6 flex items-center justify-between bg-[rgba(10,14,24,0.82)] hover:bg-[rgba(16,24,42,0.92)] text-white border border-white/20 hover:border-cyan-400/70 transition-all cursor-pointer"
+              data-ls="menu-btn"
+              className="group h-14 sm:h-20 [@media(max-height:500px)]:h-14 px-4 sm:px-6 flex items-center justify-between bg-[rgba(10,14,24,0.82)] hover:bg-[rgba(16,24,42,0.92)] text-white border border-white/20 hover:border-cyan-400/70 transition-all cursor-pointer"
             >
-              <div className="text-left">
-                <div className="font-display italic font-bold text-xl tracking-wider leading-none">
+              <div className="text-left min-w-0">
+                <div className="font-display italic font-bold text-base sm:text-xl [@media(max-height:500px)]:text-base tracking-wider leading-none whitespace-nowrap">
                   ABOUT
                 </div>
-                <div className="text-[10px] font-mono tracking-widest uppercase text-slate-400 mt-1.5">
+                <div className="text-[10px] font-mono tracking-widest uppercase text-slate-400 mt-1 truncate">
                   Game Overview
                 </div>
               </div>
-              <Info className="w-5 h-5 text-cyan-300" />
+              <Info className="w-5 h-5 shrink-0 text-cyan-300" />
             </button>
           </div>
 
-          <div className="flex items-center justify-between text-[10px] font-mono text-slate-300/70 tracking-widest uppercase">
+          <div data-ls="menu-hide" className="hidden sm:flex [@media(max-height:500px)]:hidden items-center justify-between text-[10px] font-mono text-slate-300/70 tracking-widest uppercase">
             <span>Main Menu · Garage · Track Select · Live Race</span>
           </div>
         </div>
@@ -290,7 +354,7 @@ export function MainMenu({ settings, onUpdateSettings, onPlayRace }: MainMenuPro
               </div>
               <div>
                 <div className="text-slate-500 text-[10px]">VEHICLES</div>
-                <div className="text-amber-300 mt-0.5">17 Image-Matched Cars</div>
+                <div className="text-amber-300 mt-0.5">18 Custom 3D Machines</div>
               </div>
               <div>
                 <div className="text-slate-500 text-[10px]">MODE</div>

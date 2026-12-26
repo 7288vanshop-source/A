@@ -2,7 +2,7 @@ import { RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { createCarTextures } from '../game/carTextures';
 import { CarEntry } from '../game/carTypes';
 import { buildShowroomCar, ShowroomCarBuild } from '../game/showroomCarBuilder';
 
@@ -96,12 +96,12 @@ export function CarPreview3D({
     scene.fog = new THREE.FogExp2('#090e18', 0.042);
     sceneRef.current = scene;
 
-    // Mandatory studio PBR reflections
+    // Studio softbox reflection environment map for glossy clearcoat paint reflections
+    const carTexPack = createCarTextures(renderer);
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    pmrem.compileEquirectangularShader();
+    const envTarget = pmrem.fromEquirectangular(carTexPack.showroomEnvMap);
     scene.environment = envTarget.texture;
-    roomEnv.dispose();
     pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 80);
@@ -269,6 +269,7 @@ export function CarPreview3D({
       panelMat.dispose();
       backWallGeo.dispose();
       backWallMat.dispose();
+      carTexPack.dispose();
       envTarget.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === host) {

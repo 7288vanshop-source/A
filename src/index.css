@@ -8,6 +8,10 @@
 
 :root {
   color-scheme: dark;
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
 }
 
 html,
@@ -15,11 +19,184 @@ body,
 #root {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: hidden;
   background-color: #080d16;
   font-family: var(--font-sans);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Force true horizontal landscape viewport on mobile phones held vertically */
+html.force-landscape #root {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100dvh;
+  height: 100vw;
+  transform-origin: top left;
+  transform: rotate(90deg) translateY(-100%);
+  overflow: hidden;
+}
+
+html.force-landscape .w-screen {
+  width: 100%;
+}
+
+html.force-landscape .h-screen,
+html.force-landscape .h-\[100dvh\] {
+  height: 100%;
+}
+
+/* Compact horizontal layouts when forced into landscape on mobile portrait hardware */
+html.force-landscape [data-ls="menu-pad"] {
+  padding: 0.75rem 1.25rem 1.75rem;
+}
+html.force-landscape [data-ls="menu-title"] {
+  font-size: 2.25rem;
+}
+html.force-landscape [data-ls="menu-grid"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+html.force-landscape [data-ls="menu-btn"] {
+  height: 3.5rem;
+  padding: 0 1rem;
+}
+html.force-landscape [data-ls="menu-hide"] {
+  display: none;
+}
+
+html.force-landscape [data-ls="nav"] {
+  height: 2.5rem;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+html.force-landscape [data-ls="car-layout"] {
+  flex-direction: row;
+}
+html.force-landscape [data-ls="car-sidebar"] {
+  width: 215px;
+  max-height: none;
+  border-bottom-width: 0;
+  border-right-width: 1px;
+}
+html.force-landscape [data-ls="car-cats"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+html.force-landscape [data-ls="car-list"] {
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  gap: 0;
+  padding: 0;
+}
+html.force-landscape [data-ls="car-item"] {
+  flex-shrink: 1;
+  width: 100%;
+}
+html.force-landscape [data-ls="car-vert"] {
+  display: block;
+}
+html.force-landscape [data-ls="car-horiz"] {
+  display: none;
+}
+html.force-landscape [data-ls="car-dock"] {
+  padding-top: 0.4rem;
+  padding-bottom: 1.5rem;
+  max-height: 46%;
+}
+html.force-landscape [data-ls="car-upgrades"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+html.force-landscape [data-ls="track-grid"] {
+  grid-template-columns: 1fr 235px;
+}
+html.force-landscape [data-ls="track-aside"] {
+  border-top-width: 0;
+  border-left-width: 1px;
+  padding: 0.5rem;
+}
+html.force-landscape [data-ls="track-minimap"] {
+  display: none;
+}
+html.force-landscape [data-ls="track-card"] {
+  width: 148px;
+}
+html.force-landscape [data-ls="track-strip"] {
+  padding-top: 0.4rem;
+  padding-bottom: 1.4rem;
+}
+html.force-landscape [data-ls="track-arrow"] {
+  height: 4.75rem;
+}
+
+html.force-landscape [data-ls="preview-grid"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.5rem;
+  overflow: hidden;
+}
+html.force-landscape [data-ls="preview-card"] {
+  min-height: 0;
+}
+html.force-landscape [data-ls="preview-bar"] {
+  padding-top: 0.4rem;
+  padding-bottom: 1.4rem;
+}
+
+html.force-landscape [data-ls="hud-minimap"] {
+  display: none;
+}
+html.force-landscape [data-ls="hud-nitro"] {
+  width: 185px;
+  height: 24px;
+}
+html.force-landscape [data-ls="hud-speed"] {
+  font-size: 2rem;
+}
+html.force-landscape [data-ls="hud-bottom"] {
+  padding-bottom: 0.85rem;
+}
+
+/* Smooth typographic & UI scaling for large desktop monitors and TVs */
+@media (min-width: 1920px) {
+  html {
+    font-size: 18px;
+  }
+}
+
+@media (min-width: 2560px) {
+  html {
+    font-size: 21px;
+  }
+}
+
+/* Clear focus ring for TV remotes, keyboards, and gamepad D-pad navigation */
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+.pt-safe {
+  padding-top: var(--sat);
+}
+.pr-safe {
+  padding-right: var(--sar);
+}
+.pb-safe {
+  padding-bottom: var(--sab);
+}
+.pl-safe {
+  padding-left: var(--sal);
 }
 
 ::-webkit-scrollbar {

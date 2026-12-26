@@ -1071,6 +1071,75 @@ export function buildEnhancedTrackScenery(
         m.rotation.y = -ang;
       });
     });
+  } else if (b === 'urban') {
+    // Overhead illuminated expressway neon gantry arches along Neo Tokyo
+    const gantryPostMat = tMat(
+      new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.82, roughness: 0.28 })
+    );
+    const gantryGlowCyan = tMat(new THREE.MeshBasicMaterial({ color: '#22d3ee' }));
+    const gantryGlowPink = tMat(new THREE.MeshBasicMaterial({ color: '#f43f5e' }));
+    for (let k = 0; k < 8; k++) {
+      const f = frames[(k * 64 + 24) % frames.length];
+      if (f.isTunnel) continue;
+      const gg = new THREE.Group();
+      gg.position.copy(f.pos);
+      gg.quaternion.setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(f.right, f.up, f.tan.clone().negate())
+      );
+      for (const sx of [-1, 1]) {
+        const pillar = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.95, 13.5, 0.95)), gantryPostMat);
+        pillar.position.set(sx * (spanW + 1.2), 6.5, 0);
+        gg.add(pillar);
+      }
+      const beam = new THREE.Mesh(tGeo(new THREE.BoxGeometry(spanW * 2 + 3.2, 1.35, 1.1)), gantryPostMat);
+      beam.position.set(0, 12.8, 0);
+      gg.add(beam);
+      const neonStrip = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(spanW * 2 + 1.2, 0.38, 1.22)),
+        k % 2 === 0 ? gantryGlowCyan : gantryGlowPink
+      );
+      neonStrip.position.set(0, 12.25, 0);
+      gg.add(neonStrip);
+      group.add(gg);
+    }
+
+    // Distant soaring glass skyscrapers with glowing cyan/magenta crown rings
+    makeInstanced(
+      new THREE.BoxGeometry(22, 1, 22),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.22, metalness: 0.78 }),
+      36,
+      (i) => {
+        const f = frames[(i * 14 + 7) % frames.length];
+        const side = i % 2 === 0 ? 1 : -1;
+        const h = 85 + (i % 5) * 34;
+        dummy.position
+          .copy(f.pos)
+          .addScaledVector(f.right, side * (spanW + 46 + (i % 4) * 20));
+        dummy.position.y = track.terrainHeight + h * 0.5;
+        dummy.rotation.set(0, (i % 4) * 0.12, 0);
+        dummy.scale.set(0.85 + (i % 3) * 0.35, h, 0.85 + (i % 2) * 0.3);
+        col.setHex(i % 3 === 0 ? 0x0f172a : i % 3 === 1 ? 0x1e293b : 0x172554);
+        return true;
+      }
+    );
+    makeInstanced(
+      new THREE.BoxGeometry(23, 2.2, 23),
+      new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+      36,
+      (i) => {
+        const f = frames[(i * 14 + 7) % frames.length];
+        const side = i % 2 === 0 ? 1 : -1;
+        const h = 85 + (i % 5) * 34;
+        dummy.position
+          .copy(f.pos)
+          .addScaledVector(f.right, side * (spanW + 46 + (i % 4) * 20));
+        dummy.position.y = track.terrainHeight + h - 4;
+        dummy.rotation.set(0, (i % 4) * 0.12, 0);
+        dummy.scale.set(0.86 + (i % 3) * 0.35, 1, 0.86 + (i % 2) * 0.3);
+        col.setHex(i % 2 === 0 ? 0x22d3ee : 0xf43f5e);
+        return true;
+      }
+    );
   }
 
   // --- 6. Ambient Biome Floating Particles (Snow / Embers / Golden Dust) ---

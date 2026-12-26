@@ -113,6 +113,8 @@ export type RacePhase = 'IDLE' | 'COUNTDOWN' | 'RACING' | 'FINISHED';
 
 export type CameraMode = 'chase' | 'far' | 'hood';
 
+export type PhotoFilter = 'clean' | 'noir' | 'sunset' | 'neon' | 'vivid';
+
 export interface MinimapBlip {
   x: number;
   y: number;
@@ -153,7 +155,18 @@ export interface HudSnapshot {
   cameraMode: CameraMode;
   muted: boolean;
   isTouchDevice: boolean;
+  headlightsOn?: boolean;
   crashFlash?: number;
+  isWetTrack?: boolean;
+  slipstreamActive?: boolean;
+  gapToLeaderSec?: number | null;
+  hasGhost?: boolean;
+  photoMode?: boolean;
+}
+
+export interface RaceBonusItem {
+  label: string;
+  reward: number;
 }
 
 export interface RaceResultsData {
@@ -169,6 +182,9 @@ export interface RaceResultsData {
   airMeters: number;
   barrelRolls: number;
   knockdowns: number;
+  rewardMoney?: number;
+  bonuses?: RaceBonusItem[];
+  ghostSaved?: boolean;
   standings: Array<{
     name: string;
     color: string;
