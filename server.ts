@@ -24,6 +24,10 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const MAX_ROOMS = 200;
+const MAX_HTTP_CLIENTS = 1000;
+const MAX_HTTP_QUEUE = 120;
+const HTTP_CLIENT_TTL_MS = 45 * 1000;
+const HTTP_POLL_TIMEOUT_MS = 12 * 1000;
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 const CODE_CHARSET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ@#$%&*!?+-=';
 const ALLOWED_LAPS = new Set([1, 2, 3, 5]);
@@ -32,7 +36,12 @@ const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
 interface ConnectedClient {
   id: string;
-  ws: WebSocket;
+  transport: 'ws' | 'http';
+  ws: WebSocket | null;
+  token: string;
+  httpQueue: ServerToClientMessage[];
+  pollWaiter: ((msgs: ServerToClientMessage[]) => void) | null;
+  lastSeenAt: number;
   roomCode: string | null;
   alive: boolean;
   lastTelemetryAt: number;
@@ -96,10 +105,54 @@ function clampFinite(value: unknown, min: number, max: number, fallback = 0): nu
   return Math.max(min, Math.min(max, value));
 }
 
-function send(ws: WebSocket, msg: ServerToClientMessage): void {
-  if (ws.readyState === WebSocket.OPEN) {
+function send(ws: WebSocket | null, msg: ServerToClientMessage): void {
+  if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(msg));
   }
+}
+
+function sendToClient(client: ConnectedClient, msg: ServerToClientMessage): void {
+  if (client.transport === 'ws') {
+    send(client.ws, msg);
+    return;
+  }
+  if (client.pollWaiter) {
+    const resolve = client.pollWaiter;
+    client.pollWaiter = null;
+    resolve([msg]);
+    return;
+  }
+  if (client.httpQueue.length >= MAX_HTTP_QUEUE) {
+    // Drop oldest telemetry frame first so room/state transitions are preserved.
+    const dropIdx = client.httpQueue.findIndex((m) => m.type === 'race_state');
+    if (dropIdx >= 0) {
+      client.httpQueue.splice(dropIdx, 1);
+    } else {
+      client.httpQueue.shift();
+    }
+  }
+  client.httpQueue.push(msg);
+}
+
+function tokensMatch(expected: string, provided: string): boolean {
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(provided, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function getAuthenticatedHttpClient(req: express.Request, clientId: unknown): ConnectedClient | null {
+  if (typeof clientId !== 'string' || !SAFE_ID_RE.test(clientId)) return null;
+  const auth = req.headers.authorization;
+  if (!auth || !auth.startsWith('Bearer ')) return null;
+  const token = auth.slice(7).trim();
+  if (!token) return null;
+  const client = clients.get(clientId);
+  if (!client || client.transport !== 'http') return null;
+  if (!tokensMatch(client.token, token)) return null;
+  client.lastSeenAt = Date.now();
+  client.alive = true;
+  return client;
 }
 
 function serializeRoom(room: InternalRoom): MultiplayerRoom {
@@ -129,7 +182,7 @@ function broadcastRoom(
         : { type: 'room_update', room: payload };
   for (const p of room.players) {
     const c = clients.get(p.id);
-    if (c) send(c.ws, msg);
+    if (c) sendToClient(c, msg);
   }
 }
 
@@ -168,7 +221,7 @@ function broadcastTelemetry(room: InternalRoom, senderId: string, state: RemoteR
   for (const p of room.players) {
     if (p.id === senderId) continue;
     const c = clients.get(p.id);
-    if (c) send(c.ws, msg);
+    if (c) sendToClient(c, msg);
   }
 }
 
@@ -213,17 +266,20 @@ function handleMessage(client: ConnectedClient, raw: string): void {
   try {
     msg = JSON.parse(raw) as ClientToServerMessage;
   } catch {
-    send(client.ws, { type: 'error', message: 'Invalid message format' });
+    sendToClient(client, { type: 'error', message: 'Invalid message format' });
     return;
   }
+  handleParsedMessage(client, msg);
+}
 
+function handleParsedMessage(client: ConnectedClient, msg: ClientToServerMessage): void {
   if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') {
     return;
   }
 
   if (msg.type === 'create_room') {
     if (rooms.size >= MAX_ROOMS) {
-      send(client.ws, { type: 'error', message: 'Server room limit reached. Try again shortly.' });
+      sendToClient(client, { type: 'error', message: 'Server room limit reached. Try again shortly.' });
       return;
     }
     removeClientFromRoom(client);
@@ -260,20 +316,20 @@ function handleMessage(client: ConnectedClient, raw: string): void {
   if (msg.type === 'join_room') {
     const code = sanitizeCode(msg.code);
     if (!code) {
-      send(client.ws, { type: 'error', message: 'Enter a valid 4-character room code' });
+      sendToClient(client, { type: 'error', message: 'Enter a valid 4-character room code' });
       return;
     }
     const room = rooms.get(code);
     if (!room) {
-      send(client.ws, { type: 'error', message: 'Room not found' });
+      sendToClient(client, { type: 'error', message: 'Room not found' });
       return;
     }
     if (room.phase === 'racing') {
-      send(client.ws, { type: 'error', message: 'Match already in progress' });
+      sendToClient(client, { type: 'error', message: 'Match already in progress' });
       return;
     }
     if (room.players.length >= MULTIPLAYER_MAX_PLAYERS) {
-      send(client.ws, { type: 'error', message: 'Room is full (max 6 players)' });
+      sendToClient(client, { type: 'error', message: 'Room is full (max 6 players)' });
       return;
     }
 
@@ -295,7 +351,7 @@ function handleMessage(client: ConnectedClient, raw: string): void {
       scheduleGarageCountdown(room);
     } else if (room.phase === 'garage') {
       broadcastRoom(room);
-      send(client.ws, { type: 'garage_started', room: serializeRoom(room) });
+      sendToClient(client, { type: 'garage_started', room: serializeRoom(room) });
     } else {
       broadcastRoom(room);
     }
@@ -304,7 +360,7 @@ function handleMessage(client: ConnectedClient, raw: string): void {
 
   if (msg.type === 'leave_room') {
     removeClientFromRoom(client);
-    send(client.ws, { type: 'room_left' });
+    sendToClient(client, { type: 'room_left' });
     return;
   }
 
@@ -367,12 +423,12 @@ function handleMessage(client: ConnectedClient, raw: string): void {
     case 'start_match': {
       if (room.hostId !== client.id || (room.phase !== 'lobby' && room.phase !== 'garage')) return;
       if (room.players.length < MULTIPLAYER_MIN_PLAYERS) {
-        send(client.ws, { type: 'error', message: 'Need at least 2 players to start' });
+        sendToClient(client, { type: 'error', message: 'Need at least 2 players to start' });
         return;
       }
       const allReady = room.players.every((p) => p.ready);
       if (!allReady) {
-        send(client.ws, { type: 'error', message: 'Waiting for everyone to click Ready' });
+        sendToClient(client, { type: 'error', message: 'Waiting for everyone to click Ready' });
         return;
       }
       room.phase = 'racing';
@@ -449,6 +505,94 @@ async function startServer() {
     res.json({ ok: true, rooms: rooms.size, players: clients.size });
   });
 
+  app.post('/api/mp/connect', (_req, res) => {
+    if (clients.size >= MAX_HTTP_CLIENTS) {
+      res.status(503).json({ error: 'Server is busy. Try again shortly.' });
+      return;
+    }
+    const id = crypto.randomUUID();
+    const token = crypto.randomBytes(24).toString('hex');
+    const client: ConnectedClient = {
+      id,
+      transport: 'http',
+      ws: null,
+      token,
+      httpQueue: [],
+      pollWaiter: null,
+      lastSeenAt: Date.now(),
+      roomCode: null,
+      alive: true,
+      lastTelemetryAt: 0,
+    };
+    clients.set(id, client);
+    res.set('Cache-Control', 'no-store').json({ ok: true, clientId: id, token });
+  });
+
+  app.get('/api/mp/poll', (req, res) => {
+    const client = getAuthenticatedHttpClient(req, req.query.clientId);
+    if (!client) {
+      res.status(401).json({ error: 'Session expired' });
+      return;
+    }
+    res.set('Cache-Control', 'no-store');
+    if (client.httpQueue.length > 0) {
+      const batch = client.httpQueue.splice(0, client.httpQueue.length);
+      res.json({ messages: batch });
+      return;
+    }
+    if (client.pollWaiter) {
+      const prev = client.pollWaiter;
+      client.pollWaiter = null;
+      prev([]);
+    }
+    let settled = false;
+    const finish = (messages: ServerToClientMessage[]) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (client.pollWaiter === finish) client.pollWaiter = null;
+      if (!res.writableEnded) {
+        res.json({ messages });
+      }
+    };
+    const timer = setTimeout(() => finish([]), HTTP_POLL_TIMEOUT_MS);
+    client.pollWaiter = finish;
+    req.on('close', () => {
+      clearTimeout(timer);
+      if (client.pollWaiter === finish) client.pollWaiter = null;
+    });
+  });
+
+  app.post('/api/mp/send', (req, res) => {
+    const body = req.body as { clientId?: unknown; message?: unknown };
+    const client = getAuthenticatedHttpClient(req, body?.clientId);
+    if (!client) {
+      res.status(401).json({ error: 'Session expired' });
+      return;
+    }
+    if (!body?.message || typeof body.message !== 'object') {
+      res.status(400).json({ error: 'Invalid message' });
+      return;
+    }
+    handleParsedMessage(client, body.message as ClientToServerMessage);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/mp/disconnect', (req, res) => {
+    const body = req.body as { clientId?: unknown };
+    const client = getAuthenticatedHttpClient(req, body?.clientId);
+    if (client) {
+      if (client.pollWaiter) {
+        const resolve = client.pollWaiter;
+        client.pollWaiter = null;
+        resolve([]);
+      }
+      removeClientFromRoom(client);
+      clients.delete(client.id);
+    }
+    res.json({ ok: true });
+  });
+
   const isProd = process.env.NODE_ENV === 'production' || fs.existsSync(path.resolve(__dirname, 'dist/index.html'));
   const forceDev = process.argv.includes('--dev') || process.env.NODE_ENV === 'development';
 
@@ -467,22 +611,33 @@ async function startServer() {
   }
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws',
+    maxPayload: 4096,
+    perMessageDeflate: false,
+  });
 
   wss.on('connection', (ws) => {
     const id = crypto.randomUUID();
     const client: ConnectedClient = {
       id,
+      transport: 'ws',
       ws,
+      token: '',
+      httpQueue: [],
+      pollWaiter: null,
+      lastSeenAt: Date.now(),
       roomCode: null,
       alive: true,
       lastTelemetryAt: 0,
     };
     clients.set(id, client);
-    send(ws, { type: 'welcome', clientId: id });
+    sendToClient(client, { type: 'welcome', clientId: id });
 
     ws.on('pong', () => {
       client.alive = true;
+      client.lastSeenAt = Date.now();
     });
 
     ws.on('message', (data) => {
@@ -502,21 +657,35 @@ async function startServer() {
   });
 
   const pingInterval = setInterval(() => {
+    const now = Date.now();
     for (const [id, c] of clients) {
+      if (c.transport === 'http') {
+        if (now - c.lastSeenAt > HTTP_CLIENT_TTL_MS) {
+          if (c.pollWaiter) {
+            const resolve = c.pollWaiter;
+            c.pollWaiter = null;
+            resolve([]);
+          }
+          removeClientFromRoom(c);
+          clients.delete(id);
+        }
+        continue;
+      }
       if (!c.alive) {
-        c.ws.terminate();
+        c.ws?.terminate();
         removeClientFromRoom(c);
         clients.delete(id);
         continue;
       }
       c.alive = false;
-      if (c.ws.readyState === WebSocket.OPEN) {
+      if (c.ws && c.ws.readyState === WebSocket.OPEN) {
         c.ws.ping();
       }
     }
-    const cutoff = Date.now() - ROOM_TTL_MS;
+    const cutoff = now - ROOM_TTL_MS;
     for (const [code, room] of rooms) {
       if (room.updatedAt < cutoff) {
+        clearRoomCountdown(code);
         rooms.delete(code);
       }
     }
