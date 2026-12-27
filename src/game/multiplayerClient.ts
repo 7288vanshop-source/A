@@ -4,6 +4,7 @@ import type {
   RemoteRacerTelemetry,
   ServerToClientMessage,
 } from './multiplayerTypes';
+import { PeerTransport } from './peerTransport';
 
 export interface MultiplayerHandlers {
   onWelcome?: (clientId: string) => void;
@@ -18,11 +19,14 @@ export interface MultiplayerHandlers {
 
 const WS_CONNECT_TIMEOUT_MS = 2200;
 const HTTP_TELEMETRY_INTERVAL_MS = 95;
+const P2P_TELEMETRY_INTERVAL_MS = 55;
 
 export class MultiplayerClient {
   private ws: WebSocket | null = null;
-  private transport: 'none' | 'ws' | 'http' = 'none';
+  private peerTransport: PeerTransport | null = null;
+  private transport: 'none' | 'ws' | 'http' | 'p2p' = 'none';
   private preferHttp = false;
+  private preferP2P = false;
   private clientId: string | null = null;
   private httpToken: string | null = null;
   private httpAbort: AbortController | null = null;
@@ -65,6 +69,11 @@ export class MultiplayerClient {
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
+    }
+
+    if (this.preferP2P) {
+      this.startP2PTransport();
+      return;
     }
 
     if (this.preferHttp) {
@@ -181,8 +190,38 @@ export class MultiplayerClient {
     }
   }
 
+  private startP2PTransport(): void {
+    if (this.manuallyClosed) return;
+    this.preferP2P = true;
+    this.transport = 'p2p';
+    this.httpToken = null;
+    if (this.httpAbort) {
+      this.httpAbort.abort();
+      this.httpAbort = null;
+    }
+    if (!this.peerTransport) {
+      this.peerTransport = new PeerTransport({
+        onStatusChange: (ok) => {
+          this.connected = ok;
+          this.notify((h) => h.onStatusChange?.(ok));
+          if (ok) {
+            this.flushQueue();
+          }
+        },
+        onWelcome: (id) => {
+          this.clientId = id;
+          this.notify((h) => h.onWelcome?.(id));
+        },
+        onMessage: (msg) => {
+          this.handleServerMessage(msg);
+        },
+      });
+    }
+    this.peerTransport.connect();
+  }
+
   private async startHttpTransport(): Promise<void> {
-    if (this.manuallyClosed || this.httpConnecting || this.httpPollLoopRunning) return;
+    if (this.manuallyClosed || this.httpConnecting || this.httpPollLoopRunning || this.preferP2P) return;
     this.httpConnecting = true;
     this.transport = 'http';
 
@@ -192,12 +231,18 @@ export class MultiplayerClient {
         cache: 'no-store',
         credentials: 'same-origin',
       });
-      if (!res.ok) {
-        throw new Error(`HTTP connect failed (${res.status})`);
+      const contentType = res.headers.get('content-type') ?? '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        // Static host detected (e.g. GitHub Pages / Netlify / Vercel static with no Node server).
+        this.httpConnecting = false;
+        this.startP2PTransport();
+        return;
       }
       const data = (await res.json()) as { clientId?: string; token?: string };
       if (!data.clientId || !data.token) {
-        throw new Error('Invalid HTTP session payload');
+        this.httpConnecting = false;
+        this.startP2PTransport();
+        return;
       }
       if (this.manuallyClosed) return;
 
@@ -210,12 +255,11 @@ export class MultiplayerClient {
       this.flushQueue();
       void this.runHttpPollLoop();
     } catch {
+      this.httpConnecting = false;
       this.connected = false;
       this.httpToken = null;
-      this.notify((h) => h.onStatusChange?.(false));
       if (!this.manuallyClosed) {
-        const delay = Math.min(5000, 900 * Math.pow(1.4, this.reconnectAttempt++));
-        this.reconnectTimer = window.setTimeout(() => void this.startHttpTransport(), delay);
+        this.startP2PTransport();
       }
     } finally {
       this.httpConnecting = false;
@@ -327,6 +371,10 @@ export class MultiplayerClient {
   }
 
   private send(msg: ClientToServerMessage, queueIfClosed = true): void {
+    if (this.transport === 'p2p' && this.peerTransport && this.connected) {
+      this.peerTransport.send(msg);
+      return;
+    }
     if (this.transport === 'ws' && this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
       return;
@@ -394,6 +442,10 @@ export class MultiplayerClient {
       const now = Date.now();
       if (now - this.lastHttpTelemetryAt < HTTP_TELEMETRY_INTERVAL_MS) return;
       this.lastHttpTelemetryAt = now;
+    } else if (this.transport === 'p2p') {
+      const now = Date.now();
+      if (now - this.lastHttpTelemetryAt < P2P_TELEMETRY_INTERVAL_MS) return;
+      this.lastHttpTelemetryAt = now;
     }
     this.send({ type: 'race_state', state }, false);
   }
@@ -434,6 +486,10 @@ export class MultiplayerClient {
       }).catch(() => {});
     }
     this.httpToken = null;
+    if (this.peerTransport) {
+      this.peerTransport.disconnect();
+      this.peerTransport = null;
+    }
     try {
       this.ws?.close();
     } catch {
