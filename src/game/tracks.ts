@@ -16,6 +16,7 @@ export const ORIGINAL_TRACKS: TrackSpec[] = [
     roadSurface: 'wet-asphalt',
     roadWidth: 22,
     difficulty: 'Medium',
+    firstPlacePrize: 7000,
     terrainHeight: -6,
     fogDensity: 0.00145,
     lightIntensity: 1.45,
@@ -60,6 +61,7 @@ export const ORIGINAL_TRACKS: TrackSpec[] = [
     roadSurface: 'asphalt',
     roadWidth: 23,
     difficulty: 'Easy',
+    firstPlacePrize: 2500,
     terrainHeight: -4,
     fogDensity: 0.00095,
     lightIntensity: 2.25,
@@ -105,6 +107,7 @@ export const ORIGINAL_TRACKS: TrackSpec[] = [
     roadSurface: 'asphalt',
     roadWidth: 24,
     difficulty: 'Medium',
+    firstPlacePrize: 6000,
     terrainHeight: -6,
     fogDensity: 0.00115,
     lightIntensity: 2.35,
@@ -149,6 +152,7 @@ export const ORIGINAL_TRACKS: TrackSpec[] = [
     roadSurface: 'frost-asphalt',
     roadWidth: 20,
     difficulty: 'Hard',
+    firstPlacePrize: 11000,
     terrainHeight: -4,
     fogDensity: 0.00125,
     lightIntensity: 2.0,
@@ -193,6 +197,7 @@ export const ORIGINAL_TRACKS: TrackSpec[] = [
     roadSurface: 'asphalt',
     roadWidth: 21,
     difficulty: 'Medium',
+    firstPlacePrize: 5200,
     terrainHeight: -3,
     fogDensity: 0.0012,
     lightIntensity: 1.75,
@@ -238,6 +243,7 @@ export const ORIGINAL_TRACKS: TrackSpec[] = [
     roadSurface: 'basalt',
     roadWidth: 21,
     difficulty: 'Extreme',
+    firstPlacePrize: 15000,
     terrainHeight: -7,
     fogDensity: 0.00155,
     lightIntensity: 1.85,
@@ -283,6 +289,7 @@ export const ORIGINAL_TRACKS: TrackSpec[] = [
     roadSurface: 'asphalt',
     roadWidth: 22,
     difficulty: 'Easy',
+    firstPlacePrize: 3200,
     terrainHeight: -5,
     fogDensity: 0.00145,
     lightIntensity: 1.9,
@@ -328,6 +335,7 @@ export const ORIGINAL_TRACKS: TrackSpec[] = [
     roadSurface: 'wet-asphalt',
     roadWidth: 22,
     difficulty: 'Hard',
+    firstPlacePrize: 9500,
     terrainHeight: -4,
     fogDensity: 0.00155,
     lightIntensity: 1.4,
@@ -373,6 +381,7 @@ export const ORIGINAL_TRACKS: TrackSpec[] = [
     roadSurface: 'dirt-packed',
     roadWidth: 25,
     difficulty: 'Medium',
+    firstPlacePrize: 4500,
     terrainHeight: -3,
     fogDensity: 0.0011,
     lightIntensity: 2.3,
@@ -417,6 +426,7 @@ export const ORIGINAL_TRACKS: TrackSpec[] = [
     roadSurface: 'composite',
     roadWidth: 22,
     difficulty: 'Extreme',
+    firstPlacePrize: 18500,
     terrainHeight: -12,
     fogDensity: 0.00135,
     lightIntensity: 1.7,
@@ -469,4 +479,22 @@ export function getOriginalTrackById(id: string): TrackSpec {
   return cloneTrackSpec(found);
 }
 
-export const TRACKS: TrackSpec[] = ORIGINAL_TRACKS;
+const DIFFICULTY_ORDER: Record<TrackSpec['difficulty'], number> = {
+  Easy: 0,
+  Medium: 1,
+  Hard: 2,
+  Extreme: 3,
+};
+
+export const TRACK_DIFFICULTIES: Array<'All' | TrackSpec['difficulty']> = [
+  'All',
+  'Easy',
+  'Medium',
+  'Hard',
+  'Extreme',
+];
+
+export const TRACKS: TrackSpec[] = [...ORIGINAL_TRACKS].sort((a, b) => {
+  const diffDelta = DIFFICULTY_ORDER[a.difficulty] - DIFFICULTY_ORDER[b.difficulty];
+  return diffDelta !== 0 ? diffDelta : a.firstPlacePrize - b.firstPlacePrize;
+});

@@ -7,6 +7,8 @@ import {
   stopRaceEndMusic,
   updateRaceEndVolume,
 } from '../game/musicPlayer';
+import { MultiplayerClient } from '../game/multiplayerClient';
+import { MultiplayerRoom } from '../game/multiplayerTypes';
 import { RaceEngine } from '../game/raceEngine';
 import { TRACKS } from '../game/tracks';
 import {
@@ -36,6 +38,12 @@ interface RaceViewProps {
   selectedTrackId: string;
   laps: number;
   settings: GameSettings;
+  multiplayer?: {
+    room: MultiplayerRoom;
+    selfId: string;
+    client: MultiplayerClient;
+    onReturnLobby: () => void;
+  };
   onEarnMoney: (amount: number) => void;
   onSelectTrack: () => void;
   onBackToMenu: () => void;
@@ -77,6 +85,7 @@ export function RaceView({
   selectedTrackId,
   laps,
   settings,
+  multiplayer,
   onEarnMoney,
   onSelectTrack,
   onBackToMenu,
@@ -123,6 +132,13 @@ export function RaceView({
         playerName,
         settings,
         autoStartLaps: laps,
+        multiplayer: multiplayer
+          ? {
+              room: multiplayer.room,
+              selfId: multiplayer.selfId,
+              client: multiplayer.client,
+            }
+          : undefined,
       }
     );
 
@@ -146,7 +162,8 @@ export function RaceView({
 
   useEffect(() => {
     updateRaceEndVolume(settings.masterVolume, settings.musicVolume);
-  }, [settings.masterVolume, settings.musicVolume]);
+    engineRef.current?.applySettings(settings);
+  }, [settings]);
 
   useEffect(() => {
     return () => {
@@ -349,6 +366,8 @@ export function RaceView({
       {screen === 'RESULTS' && results && (
         <ResultsModal
           results={results}
+          isMultiplayer={Boolean(multiplayer)}
+          onReturnLobby={multiplayer?.onReturnLobby}
           onRaceAgain={handleRestart}
           onHome={onBackToMenu}
         />

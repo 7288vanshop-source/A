@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RaceAudio, resolveEngineProfile } from './audio';
-import { CARS } from './cars';
+import { CARS, getCarById } from './cars';
 import { CarEntry } from './carTypes';
+import { MultiplayerClient } from './multiplayerClient';
+import { MultiplayerRoom, RemoteRacerTelemetry } from './multiplayerTypes';
 import { ParticlePool } from './particles';
 import { calculateRaceReward } from './playerProfile';
 import { buildTrackScene, BuiltTrackResult } from './trackBuilder';
@@ -74,11 +76,18 @@ function pickRandomRivals(playerCarId: string, count: number): CarEntry[] {
   return pool.slice(0, Math.min(count, pool.length));
 }
 
+export interface RaceEngineMultiplayerConfig {
+  room: MultiplayerRoom;
+  selfId: string;
+  client: MultiplayerClient;
+}
+
 export interface RaceEngineOptions {
   playerCar?: CarEntry;
   playerName?: string;
   settings?: GameSettings;
   autoStartLaps?: number;
+  multiplayer?: RaceEngineMultiplayerConfig;
 }
 
 export interface RaceEngineCallbacks {
@@ -90,6 +99,8 @@ export interface RaceEngineCallbacks {
 
 interface RacerState {
   id: number;
+  remoteId?: string;
+  isRemote?: boolean;
   name: string;
   color: string;
   isPlayer: boolean;
@@ -235,15 +246,25 @@ export class RaceEngine {
 
   // Dynamic falling rain streaks (only active on wet-asphalt tracks)
   private readonly rainCount = 160;
+  private rainActiveCount = 160;
   private readonly rainMesh: THREE.InstancedMesh;
   private readonly rainOffsets: Float32Array;
   private readonly rainDummy = new THREE.Object3D();
 
   // Best-lap hologram ghost car
   private ghostRig: CarRig | null = null;
+  private ghostMat: THREE.MeshBasicMaterial | null = null;
   private ghostPlayback: StoredGhost | null = null;
   private ghostRecording: GhostSample[] = [];
   private ghostRecordAccum = 0;
+
+  // Real-time multiplayer state
+  private mpClient: MultiplayerClient | null = null;
+  private mpRoom: MultiplayerRoom | null = null;
+  private mpSelfId: string | null = null;
+  private mpUnsub: (() => void) | null = null;
+  private remoteTelemetry = new Map<string, RemoteRacerTelemetry>();
+  private mpSendAccum = 0;
 
   // Photo mode free-orbit camera state
   private photoModeActive = false;
@@ -285,6 +306,7 @@ export class RaceEngine {
   // Reusable math objects (zero GC per frame)
   private readonly _tmpPos = new THREE.Vector3();
   private readonly _tmpTan = new THREE.Vector3();
+  private readonly _tmpNegTan = new THREE.Vector3();
   private readonly _tmpRight = new THREE.Vector3();
   private readonly _tmpUp = new THREE.Vector3();
   private readonly _tmpTarget = new THREE.Vector3();
@@ -314,6 +336,30 @@ export class RaceEngine {
     }
     if (options?.playerCar) {
       this.assignPlayerCarData(options.playerCar);
+    }
+    if (options?.multiplayer) {
+      this.mpClient = options.multiplayer.client;
+      this.mpRoom = options.multiplayer.room;
+      this.mpSelfId = options.multiplayer.selfId;
+      this.mpUnsub = this.mpClient.subscribe({
+        onRoomUpdate: (nextRoom) => {
+          this.mpRoom = nextRoom;
+          for (const p of nextRoom.players) {
+            if (p.finished && p.finishTimeSec !== null) {
+              const r = this.racers.find((rc) => rc.remoteId === p.id);
+              if (r && !r.finished) {
+                r.finished = true;
+                r.finishTimeSec = p.finishTimeSec;
+              }
+            }
+          }
+        },
+        onRaceState: (telemetry) => {
+          if (telemetry.id !== this.mpSelfId) {
+            this.remoteTelemetry.set(telemetry.id, telemetry);
+          }
+        },
+      });
     }
 
     const renderer = new THREE.WebGLRenderer({
@@ -429,6 +475,8 @@ export class RaceEngine {
 
     window.addEventListener('keydown', this.handleKeyDown, { capture: true, passive: false });
     window.addEventListener('keyup', this.handleKeyUp, { capture: true });
+    window.addEventListener('pointerdown', this.handleGestureUnlock, { capture: true, passive: true });
+    window.addEventListener('touchstart', this.handleGestureUnlock, { capture: true, passive: true });
     window.addEventListener('blur', this.handleBlur);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
@@ -466,6 +514,10 @@ export class RaceEngine {
     }
   }
 
+  private isPlayerGodCar(): boolean {
+    return Boolean(this.playerCar.visual.isGodCar || this.playerCar.category === 'GOD');
+  }
+
   public setPlayerName(name: string): void {
     const clean = name.trim().slice(0, 18) || 'RACER';
     this.playerDisplayName = clean;
@@ -498,6 +550,13 @@ export class RaceEngine {
     const enableShadows = !this.isSoftwareGl && settings.graphicsQuality !== 'low';
     this.renderer.shadowMap.enabled = enableShadows;
     this.dirLight.castShadow = enableShadows;
+    this.rainActiveCount =
+      this.isSoftwareGl || settings.graphicsQuality === 'low'
+        ? 72
+        : settings.graphicsQuality === 'medium'
+          ? 110
+          : this.rainCount;
+    this.rainMesh.count = this.rainActiveCount;
     this.audio.setVolume(settings.masterVolume, settings.sfxVolume);
     this.handleResize();
   }
@@ -509,6 +568,10 @@ export class RaceEngine {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
+
+  private handleGestureUnlock = (): void => {
+    this.audio.unlock();
+  };
 
   private handleBlur = (): void => {
     this.keys.clear();
@@ -678,32 +741,54 @@ export class RaceEngine {
     const tr = this.trackResult;
     if (!tr) return;
 
-    const rivals = pickRandomRivals(this.playerCar.id, RIVAL_SKILLS.length);
     const specs: Array<{
       id: number;
+      remoteId?: string;
+      isRemote?: boolean;
       name: string;
       color: string;
       isPlayer: boolean;
       skill: number;
       car: CarEntry;
-    }> = [
-      ...rivals.map((rv, i) => ({
-        id: i + 1,
-        name: rv.name,
-        color: rv.visual.primaryColor,
-        isPlayer: false,
-        skill: RIVAL_SKILLS[i] ?? 0.85,
-        car: rv,
-      })),
-      {
-        id: 0,
-        name: this.playerCarName,
-        color: this.playerColor,
-        isPlayer: true,
-        skill: 1.0,
-        car: this.playerCar,
-      },
-    ];
+    }> = this.mpRoom
+      ? this.mpRoom.players.map((p, i) => {
+          const isSelf = p.id === this.mpSelfId;
+          const base = getCarById(p.carId);
+          const carWithColor: CarEntry = isSelf
+            ? this.playerCar
+            : {
+                ...base,
+                visual: { ...base.visual, primaryColor: p.primaryColor },
+              };
+          return {
+            id: isSelf ? 0 : i + 1,
+            remoteId: p.id,
+            isRemote: !isSelf,
+            name: isSelf ? this.playerCarName : p.name,
+            color: isSelf ? this.playerColor : p.primaryColor,
+            isPlayer: isSelf,
+            skill: 1.0,
+            car: carWithColor,
+          };
+        })
+      : [
+          ...pickRandomRivals(this.playerCar.id, RIVAL_SKILLS.length).map((rv, i) => ({
+            id: i + 1,
+            name: rv.name,
+            color: rv.visual.primaryColor,
+            isPlayer: false,
+            skill: RIVAL_SKILLS[i] ?? 0.85,
+            car: rv,
+          })),
+          {
+            id: 0,
+            name: this.playerCarName,
+            color: this.playerColor,
+            isPlayer: true,
+            skill: 1.0,
+            car: this.playerCar,
+          },
+        ];
 
     const startGridBack = 8;
     const laneOffset = Math.min(3.4, tr.roadWidth * 0.22);
@@ -717,6 +802,8 @@ export class RaceEngine {
 
       const racer: RacerState = {
         id: sp.id,
+        remoteId: sp.remoteId,
+        isRemote: sp.isRemote,
         name: sp.name,
         color: sp.color,
         isPlayer: sp.isPlayer,
@@ -872,6 +959,10 @@ export class RaceEngine {
       this.ghostRig.dispose();
       this.ghostRig = null;
     }
+    if (this.ghostMat) {
+      this.ghostMat.dispose();
+      this.ghostMat = null;
+    }
     this.ghostPlayback = loadGhost(trackId);
     if (!this.ghostPlayback) return;
     const rig = buildCarRig(this.playerCar, false);
@@ -882,6 +973,7 @@ export class RaceEngine {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
+    this.ghostMat = ghostMat;
     rig.root.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         if (obj === rig.contactShadow) {
@@ -936,7 +1028,7 @@ export class RaceEngine {
     this.rainMesh.visible = true;
     const fallSpeed = 30 + Math.min(28, playerSpeed * 0.25);
     const tiltX = Math.min(0.45, playerSpeed / 160);
-    for (let i = 0; i < this.rainCount; i++) {
+    for (let i = 0; i < this.rainActiveCount; i++) {
       const idx = i * 3;
       this.rainOffsets[idx + 1] -= fallSpeed * dt;
       if (this.rainOffsets[idx + 1] < -4) {
@@ -988,7 +1080,8 @@ export class RaceEngine {
       .copy(this._tmpPos)
       .addScaledVector(this._tmpRight, lat)
       .addScaledVector(this._tmpUp, yOff);
-    this._tmpBasis.makeBasis(this._tmpRight, this._tmpUp, this._tmpTan.clone().negate());
+    this._tmpNegTan.copy(this._tmpTan).negate();
+    this._tmpBasis.makeBasis(this._tmpRight, this._tmpUp, this._tmpNegTan);
     this._tmpQuat.setFromRotationMatrix(this._tmpBasis);
     this.ghostRig.root.quaternion.copy(this._tmpQuat);
   }
@@ -1089,7 +1182,7 @@ export class RaceEngine {
     const now = performance.now();
     const rawDt = Math.max(0.001, (now - this.lastFrameMs) / 1000);
     this.lastFrameMs = now;
-    const dt = Math.min(rawDt, 0.05);
+    const dt = Math.min(rawDt, 0.04);
     this.elapsed += dt;
 
     if (this.trackResult) {
@@ -1185,11 +1278,12 @@ export class RaceEngine {
     //  - 6th place: ALL other cars slow down (0.72x) until position changes
     const sortedStandings = this.getStandings();
     const playerPos = sortedStandings.findIndex((x) => x.isPlayer) + 1;
-    const aiPosSpeedMult = playerPos === 1 ? 1.43 : playerPos === 6 ? 0.72 : 1.0;
+    const playerIsGod = this.isPlayerGodCar();
+    const aiPosSpeedMult = playerIsGod ? 0.52 : playerPos === 1 ? 1.43 : playerPos === 6 ? 0.72 : 1.0;
 
     if (this.phase === 'RACING' && playerPos !== this.lastPlayerPos) {
       if (playerPos === 1) {
-        this.pushNotification('1ST PLACE', 'RIVALS BOOST 1.43X', 'amber');
+        this.pushNotification('1ST PLACE', playerIsGod ? 'DOMINATING' : 'RIVALS BOOST 1.43X', 'amber');
       } else if (playerPos === 6) {
         this.pushNotification('6TH PLACE', 'PACK SLOWED', 'cyan');
       }
@@ -1198,6 +1292,34 @@ export class RaceEngine {
 
     // Step every racer
     for (const r of this.racers) {
+      if (r.isRemote && r.remoteId) {
+        const net = this.remoteTelemetry.get(r.remoteId);
+        if (net) {
+          const lerpAlpha = Math.min(1, dt * 12);
+          const dsWrapped = this.signedSplineDelta(r.s, net.s, tr.totalLength);
+          r.s = tr.wrapS(r.s + dsWrapped * lerpAlpha);
+          r.totalS = THREE.MathUtils.lerp(r.totalS, net.totalS, lerpAlpha);
+          r.lateral = THREE.MathUtils.lerp(r.lateral, net.lateral, lerpAlpha);
+          r.yOffset = THREE.MathUtils.lerp(r.yOffset, net.yOffset, lerpAlpha);
+          r.speed = THREE.MathUtils.lerp(r.speed, net.speed, lerpAlpha);
+          r.driftAngle = THREE.MathUtils.lerp(r.driftAngle, net.driftAngle, lerpAlpha);
+          r.steerAngle = THREE.MathUtils.lerp(r.steerAngle, net.steerAngle, lerpAlpha);
+          r.nitroStage = net.nitroStage;
+          r.wheelSpin += Math.max(0, r.speed) * dt * 2.2;
+          r.rig.setNitroVisual(net.nitroStage, this.elapsed);
+          r.rig.setBrakeVisual(net.braking, net.braking ? 0.85 : 0);
+          r.rig.setHeadlights(true);
+          if (net.wrecking) {
+            r.rig.stuntGroup.rotation.y += dt * 10;
+            r.rig.stuntGroup.rotation.z += dt * 6;
+          } else {
+            r.rig.stuntGroup.rotation.set(0, 0, 0);
+          }
+        }
+        this.syncRacerTransform(r);
+        continue;
+      }
+
       if (r.rampCooldown > 0) r.rampCooldown -= dt;
 
       if (r.crashAnimTimer > 0) {
@@ -1270,16 +1392,22 @@ export class RaceEngine {
       const frame = tr.sampleFrame(r.s);
       const baseMaxSpeed = r.isPlayer
         ? this.baseTopSpeedKmh / 3.6
-        : Math.min(this.baseTopSpeedKmh / 3.6, 86 * r.skill * Math.min(1.85, this.speedMult)) * aiPosSpeedMult;
-      const isGodCar = r.isPlayer && Boolean(this.playerCar.visual.isGodCar || this.playerCar.category === 'GOD');
-      const nitroBonus = isGodCar
-        ? r.nitroStage === 3 ? 280 : r.nitroStage === 2 ? 190 : r.nitroStage === 1 ? 110 : 0
-        : (r.nitroStage === 3 ? 34 : r.nitroStage === 2 ? 26 : r.nitroStage === 1 ? 18 : 0) *
-          (r.isPlayer ? this.nitroMult : 1);
-      const maxSpeed = baseMaxSpeed + nitroBonus;
+        : playerIsGod
+          ? 74 * r.skill * aiPosSpeedMult
+          : Math.min(this.baseTopSpeedKmh / 3.6, 86 * r.skill * Math.min(1.85, this.speedMult)) * aiPosSpeedMult;
+      const maxBoostSpeed = baseMaxSpeed * 1.25;
+      const stageFrac = r.nitroStage === 3 ? 0.25 : r.nitroStage === 2 ? 0.16 : r.nitroStage === 1 ? 0.08 : 0;
+      const nitroBonus =
+        r.nitroStage === 3
+          ? maxBoostSpeed - baseMaxSpeed
+          : Math.min(maxBoostSpeed - baseMaxSpeed, baseMaxSpeed * stageFrac);
+      const maxSpeed = Math.min(maxBoostSpeed, baseMaxSpeed + nitroBonus);
 
       if (r.speed > maxSpeed) {
         r.speed = Math.max(maxSpeed, r.speed - Math.max(28, baseMaxSpeed * 0.35) * dt);
+      }
+      if (r.speed > maxBoostSpeed) {
+        r.speed = maxBoostSpeed;
       }
 
       // Actual true physical speed in km/h (no artificial multiplier)
@@ -1433,6 +1561,11 @@ export class RaceEngine {
 
         // Lap / race completion check per sub-step
         if (!r.finished && r.totalS >= raceLength) {
+          if (!r.isPlayer && playerIsGod) {
+            r.totalS = raceLength - 18;
+            r.speed = Math.min(r.speed, 28);
+            break;
+          }
           r.finished = true;
           r.finishTimeSec = this.raceTimeSec;
           if (r.isPlayer) {
@@ -1606,7 +1739,8 @@ export class RaceEngine {
     }
     this.slipstreamActive = inSlipstream;
     if (inSlipstream) {
-      player.speed += 9.5 * dt;
+      const playerHardCap = (this.baseTopSpeedKmh / 3.6) * 1.25;
+      player.speed = Math.min(playerHardCap, player.speed + 9.5 * dt);
       player.nitro = Math.min(100, player.nitro + 9.0 * dt);
     }
 
@@ -1679,6 +1813,28 @@ export class RaceEngine {
       throttleLift: !gasInput || brakeInput,
     });
     this.playerScraping = false;
+
+    // Stream local player telemetry in multiplayer (~20Hz)
+    if (this.mpClient && this.mpRoom && this.phase === 'RACING' && !player.finished) {
+      this.mpSendAccum += dt;
+      if (this.mpSendAccum >= 0.05) {
+        this.mpSendAccum = 0;
+        const lap = Math.min(this.totalLaps, Math.max(1, Math.floor(Math.max(0, player.totalS) / tr.totalLength) + 1));
+        this.mpClient.sendRaceState({
+          s: player.s,
+          totalS: player.totalS,
+          lap,
+          lateral: player.lateral,
+          yOffset: player.yOffset,
+          speed: player.speed,
+          driftAngle: player.driftAngle,
+          steerAngle: player.steerAngle,
+          nitroStage: player.nitroStage,
+          braking: brakeInput,
+          wrecking: player.wreckTimer > 0,
+        });
+      }
+    }
 
     // Throttled HUD updates (~24Hz)
     this.hudEmitAccum += dt;
@@ -1764,7 +1920,7 @@ export class RaceEngine {
         r.speed = Math.max(-14, r.speed - 18 * dt);
       }
     } else if (gasInput || r.nitroStage > 0) {
-      r.speed += accel * dt;
+      r.speed = Math.min(baseMs * 1.25, r.speed + accel * dt);
     } else {
       // Smooth aerodynamic & rolling resistance coast down
       const drag = r.speed > 0 ? 11 + r.speed * 0.2 : -18;
@@ -1943,7 +2099,8 @@ export class RaceEngine {
     r.worldUp.copy(this._tmpUp);
 
     r.rig.root.position.copy(r.worldPos);
-    this._tmpBasis.makeBasis(this._tmpRight, this._tmpUp, this._tmpTan.clone().negate());
+    this._tmpNegTan.copy(this._tmpTan).negate();
+    this._tmpBasis.makeBasis(this._tmpRight, this._tmpUp, this._tmpNegTan);
     this._tmpQuat.setFromRotationMatrix(this._tmpBasis);
     r.rig.root.quaternion.copy(this._tmpQuat);
     // Apply drift slip yaw (right turn steerAngle > 0 rotates counter-clockwise around Y with -)
@@ -1994,14 +2151,27 @@ export class RaceEngine {
     this.audio.update(false, 0, 1, 0, false);
     this.audio.playVictory();
 
+    const player = this.racers.find((r) => r.isPlayer)!;
+    const playerIsGod = this.isPlayerGodCar();
+
     // Estimate finish times for AI racers still running
     const raceLen = tr.totalLength * this.totalLaps;
     const sorted = this.getStandings();
+    if (playerIsGod) {
+      const pIdx = sorted.findIndex((r) => r.isPlayer);
+      if (pIdx > 0) {
+        const [p] = sorted.splice(pIdx, 1);
+        sorted.unshift(p);
+      }
+    }
     const standings = sorted.map((r, i) => {
       let timeSec = r.finishTimeSec;
       if (!r.finished) {
         const rem = Math.max(0, raceLen - r.totalS);
         timeSec = this.raceTimeSec + rem / Math.max(40, r.speed);
+      }
+      if (playerIsGod && !r.isPlayer && timeSec <= player.finishTimeSec) {
+        timeSec = player.finishTimeSec + 0.8 + i * 0.45;
       }
       return {
         name: r.name,
@@ -2012,8 +2182,10 @@ export class RaceEngine {
       };
     });
 
-    const player = this.racers.find((r) => r.isPlayer)!;
     const playerStanding = standings.find((s) => s.isPlayer)!;
+    if (this.mpClient && this.mpRoom) {
+      this.mpClient.finishRace(playerStanding.timeSec);
+    }
     const { best, isNew } = saveBestTime(this.trackSpec.id, playerStanding.timeSec);
     const ghostSaved = isNew ? saveGhost(this.trackSpec.id, playerStanding.timeSec, this.ghostRecording) : false;
 
@@ -2032,7 +2204,8 @@ export class RaceEngine {
         Math.round(player.totalDriftMeters),
         Math.round(player.totalAirMeters),
         player.knockdowns,
-        isNew
+        isNew,
+        this.trackSpec.firstPlacePrize
       ) + bonusTotal;
 
     this.callbacks.onScreenChange('RESULTS');
@@ -2072,8 +2245,10 @@ export class RaceEngine {
       this._tmpLook.copy(player.worldPos).addScaledVector(player.worldUp, 0.72);
       this.camera.lookAt(this._tmpLook);
       this.camera.rotateZ(this.photoRoll);
-      this.camera.fov = 52;
-      this.camera.updateProjectionMatrix();
+      if (Math.abs(this.camera.fov - 52) > 0.05) {
+        this.camera.fov = 52;
+        this.camera.updateProjectionMatrix();
+      }
       return;
     }
 
@@ -2233,14 +2408,26 @@ export class RaceEngine {
     this.resizeObserver.disconnect();
     window.removeEventListener('keydown', this.handleKeyDown, { capture: true });
     window.removeEventListener('keyup', this.handleKeyUp, { capture: true });
+    window.removeEventListener('pointerdown', this.handleGestureUnlock, { capture: true });
+    window.removeEventListener('touchstart', this.handleGestureUnlock, { capture: true });
     window.removeEventListener('blur', this.handleBlur);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+
+    if (this.mpUnsub) {
+      this.mpUnsub();
+      this.mpUnsub = null;
+    }
+    this.remoteTelemetry.clear();
 
     this.clearRacers();
     if (this.ghostRig) {
       this.scene.remove(this.ghostRig.root);
       this.ghostRig.dispose();
       this.ghostRig = null;
+    }
+    if (this.ghostMat) {
+      this.ghostMat.dispose();
+      this.ghostMat = null;
     }
     if (this.trackResult) {
       this.trackResult.dispose();

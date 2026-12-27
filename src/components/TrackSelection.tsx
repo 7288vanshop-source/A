@@ -1,8 +1,10 @@
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { formatMoney } from '../game/playerProfile';
 import { computeTrackSummary } from '../game/trackBuilder';
 import { generateAllTrackPreviews, getCachedTrackPreview } from '../game/trackPreviewCapture';
-import { TRACKS } from '../game/tracks';
+import { TRACK_DIFFICULTIES, TRACKS } from '../game/tracks';
+import { TrackDifficulty } from '../game/types';
 import { TrackCard } from './TrackCard';
 import { TrackMinimap } from './TrackMinimap';
 import { TrackPreview3D } from './TrackPreview3D';
@@ -21,6 +23,7 @@ export function TrackSelection({
   onContinueToPreview,
 }: TrackSelectionProps) {
   const stripRef = useRef<HTMLDivElement | null>(null);
+  const [difficultyFilter, setDifficultyFilter] = useState<'All' | TrackDifficulty>('All');
   const [previews, setPreviews] = useState<Map<string, string>>(() => {
     const init = new Map<string, string>();
     for (const t of TRACKS) {
@@ -48,13 +51,20 @@ export function TrackSelection({
     return map;
   }, []);
 
+  const visibleTracks = useMemo(
+    () => (difficultyFilter === 'All' ? TRACKS : TRACKS.filter((t) => t.difficulty === difficultyFilter)),
+    [difficultyFilter]
+  );
+
   const selectedTrack = TRACKS.find((t) => t.id === selectedTrackId) ?? TRACKS[0];
   const selectedSummary = summaries.get(selectedTrack.id)!;
 
   const stepTrack = (dir: -1 | 1) => {
-    const idx = TRACKS.findIndex((t) => t.id === selectedTrack.id);
-    const nextIdx = (idx + dir + TRACKS.length) % TRACKS.length;
-    onSelectTrack(TRACKS[nextIdx].id);
+    if (visibleTracks.length === 0) return;
+    const idx = visibleTracks.findIndex((t) => t.id === selectedTrack.id);
+    const base = idx >= 0 ? idx : 0;
+    const nextIdx = (base + dir + visibleTracks.length) % visibleTracks.length;
+    onSelectTrack(visibleTracks[nextIdx].id);
   };
 
   const scrollStrip = (delta: number) => {
@@ -98,6 +108,16 @@ export function TrackSelection({
                 accentColor={selectedTrack.palette.accent}
                 trackName={selectedTrack.name}
               />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 px-3 py-2 bg-emerald-500/15 border border-emerald-400/45 font-mono">
+              <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-emerald-200">
+                <Trophy className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                1st Place Prize
+              </div>
+              <div className="text-sm sm:text-base font-bold text-emerald-300 tabular-nums">
+                {formatMoney(selectedTrack.firstPlacePrize)}
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:gap-2.5 text-[10px] sm:text-[11px] font-mono bg-white/[0.03] border border-white/10 p-2 sm:p-3">
@@ -153,46 +173,84 @@ export function TrackSelection({
         </aside>
       </div>
 
-      {/* BOTTOM: Horizontal Scrollable 10-Track Card Collection */}
-      <div data-ls="track-strip" className="shrink-0 border-t border-white/15 bg-[rgba(5,9,17,0.97)] px-2.5 sm:px-3 md:px-5 pt-2 sm:pt-3 pb-7 sm:pb-8 [@media(max-height:500px)]:py-2 [@media(max-height:500px)]:pb-6 flex items-center gap-2 sm:gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            stepTrack(-1);
-            scrollStrip(-260);
-          }}
-          aria-label="Previous Track"
-          data-ls="track-arrow"
-          className="w-9 sm:w-10 h-20 sm:h-28 [@media(max-height:500px)]:h-[72px] shrink-0 flex items-center justify-center bg-white/[0.05] hover:bg-cyan-400 hover:text-slate-950 border border-white/15 text-slate-200 transition-colors cursor-pointer"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-
-        <div ref={stripRef} className="flex-1 overflow-x-auto flex items-stretch gap-2.5 sm:gap-3 pb-0.5">
-          {TRACKS.map((track) => (
-            <TrackCard
-              key={track.id}
-              track={track}
-              lengthMeters={summaries.get(track.id)?.stats.lengthMeters ?? 0}
-              previewImageUrl={previews.get(track.id) ?? null}
-              selected={track.id === selectedTrack.id}
-              onSelect={onSelectTrack}
-            />
-          ))}
+      {/* BOTTOM: Easy -> Difficult Filter Bar + Horizontal Scrollable Track Cards */}
+      <div data-ls="track-strip" className="shrink-0 border-t border-white/15 bg-[rgba(5,9,17,0.97)] px-2.5 sm:px-3 md:px-5 pt-2 pb-7 sm:pb-8 [@media(max-height:500px)]:py-2 [@media(max-height:500px)]:pb-6 flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1">
+            {TRACK_DIFFICULTIES.map((diff) => (
+              <button
+                key={diff}
+                type="button"
+                onClick={() => {
+                  setDifficultyFilter(diff);
+                  const nextList = diff === 'All' ? TRACKS : TRACKS.filter((t) => t.difficulty === diff);
+                  if (nextList.length > 0 && !nextList.some((t) => t.id === selectedTrack.id)) {
+                    onSelectTrack(nextList[0].id);
+                  }
+                }}
+                className={`px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap ${
+                  difficultyFilter === diff
+                    ? diff === 'Easy'
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                      : diff === 'Medium'
+                        ? 'bg-sky-400 text-slate-950 border-sky-200'
+                        : diff === 'Hard'
+                          ? 'bg-amber-400 text-slate-950 border-amber-200'
+                          : diff === 'Extreme'
+                            ? 'bg-rose-500 text-white border-rose-300'
+                            : 'bg-cyan-400 text-slate-950 border-cyan-200'
+                    : 'bg-white/[0.04] text-slate-300 border-white/15 hover:bg-white/10'
+                }`}
+              >
+                {diff}
+              </button>
+            ))}
+          </div>
+          <div className="text-[10px] font-mono text-slate-400 uppercase tracking-wider hidden sm:block">
+            Easy → Difficult · 1st-place payout shown
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            stepTrack(1);
-            scrollStrip(260);
-          }}
-          aria-label="Next Track"
-          data-ls="track-arrow"
-          className="w-9 sm:w-10 h-20 sm:h-28 [@media(max-height:500px)]:h-[72px] shrink-0 flex items-center justify-center bg-white/[0.05] hover:bg-cyan-400 hover:text-slate-950 border border-white/15 text-slate-200 transition-colors cursor-pointer"
-        >
-          <ChevronRight className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              stepTrack(-1);
+              scrollStrip(-260);
+            }}
+            aria-label="Previous Track"
+            data-ls="track-arrow"
+            className="w-9 sm:w-10 h-20 sm:h-28 [@media(max-height:500px)]:h-[72px] shrink-0 flex items-center justify-center bg-white/[0.05] hover:bg-cyan-400 hover:text-slate-950 border border-white/15 text-slate-200 transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+
+          <div ref={stripRef} className="flex-1 overflow-x-auto flex items-stretch gap-2.5 sm:gap-3 pb-0.5">
+            {visibleTracks.map((track) => (
+              <TrackCard
+                key={track.id}
+                track={track}
+                lengthMeters={summaries.get(track.id)?.stats.lengthMeters ?? 0}
+                previewImageUrl={previews.get(track.id) ?? null}
+                selected={track.id === selectedTrack.id}
+                onSelect={onSelectTrack}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              stepTrack(1);
+              scrollStrip(260);
+            }}
+            aria-label="Next Track"
+            data-ls="track-arrow"
+            className="w-9 sm:w-10 h-20 sm:h-28 [@media(max-height:500px)]:h-[72px] shrink-0 flex items-center justify-center bg-white/[0.05] hover:bg-cyan-400 hover:text-slate-950 border border-white/15 text-slate-200 transition-colors cursor-pointer"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </div>
       </div>
     </div>
   );

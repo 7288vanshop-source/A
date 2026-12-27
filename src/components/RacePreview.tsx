@@ -2,6 +2,7 @@ import { Car, Flag, Home, Map as MapIcon, Play } from 'lucide-react';
 import { useMemo } from 'react';
 import { getCarById } from '../game/cars';
 import { CarEntry } from '../game/carTypes';
+import { formatMoney } from '../game/playerProfile';
 import { computeTrackSummary } from '../game/trackBuilder';
 import { TRACKS } from '../game/tracks';
 import { CarPreview3D } from './CarPreview3D';
@@ -168,8 +169,10 @@ export function RacePreview({
               </div>
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <div className="text-[9px] text-slate-500 uppercase">Time</div>
-              <div className="text-xs font-bold text-white mt-0.5 capitalize">{track.timeOfDay}</div>
+              <div className="text-[9px] text-slate-500 uppercase">1st Prize</div>
+              <div className="text-xs font-bold text-emerald-300 mt-0.5 tabular-nums">
+                {formatMoney(track.firstPlacePrize)}
+              </div>
             </div>
           </div>
         </section>

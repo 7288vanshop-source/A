@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CarSelection } from './components/CarSelection';
 import { LandscapeLockOverlay } from './components/LandscapeLockOverlay';
 import { MainMenu } from './components/MainMenu';
+import { MultiplayerLobby } from './components/MultiplayerLobby';
 import { Navigation } from './components/Navigation';
 import { RacePreview } from './components/RacePreview';
 import { RaceView } from './components/RaceView';
 import { TrackSelection } from './components/TrackSelection';
+import { MultiplayerClient } from './game/multiplayerClient';
+import { MultiplayerRoom } from './game/multiplayerTypes';
 import {
   applyCarCustomization,
   CarCustomization,
@@ -65,6 +68,56 @@ export default function App() {
   const [customizations, setCustomizations] = useState<CustomizationStore>(() =>
     loadCustomizationStore()
   );
+  const mpClientRef = useRef<MultiplayerClient | null>(null);
+  if (!mpClientRef.current) {
+    mpClientRef.current = new MultiplayerClient();
+  }
+  const [mpConnected, setMpConnected] = useState(false);
+  const [mpSelfId, setMpSelfId] = useState<string | null>(null);
+  const [mpRoom, setMpRoom] = useState<MultiplayerRoom | null>(null);
+  const [mpInRace, setMpInRace] = useState(false);
+
+  useEffect(() => {
+    const client = mpClientRef.current!;
+    const unsub = client.subscribe({
+      onStatusChange: (ok) => setMpConnected(ok),
+      onWelcome: (id) => setMpSelfId(id),
+      onRoomUpdate: (nextRoom) => {
+        setMpRoom(nextRoom);
+        if (nextRoom.phase === 'garage') {
+          setSelectedTrackId(nextRoom.trackId);
+          setLaps(nextRoom.laps);
+        } else if (nextRoom.phase === 'lobby') {
+          setMpInRace((wasInRace) => {
+            if (wasInRace) setCurrentPage('multiplayer');
+            return false;
+          });
+        }
+      },
+      onGarageStarted: (garageRoom) => {
+        setMpRoom(garageRoom);
+        setSelectedTrackId(garageRoom.trackId);
+        setLaps(garageRoom.laps);
+        setMpInRace(false);
+        setCurrentPage('cars');
+      },
+      onRoomLeft: () => {
+        setMpRoom(null);
+        setMpInRace(false);
+      },
+      onMatchStarted: (startedRoom) => {
+        setMpRoom(startedRoom);
+        setSelectedTrackId(startedRoom.trackId);
+        setLaps(startedRoom.laps);
+        setMpInRace(true);
+        setCurrentPage('race');
+      },
+    });
+    return () => {
+      unsub();
+      client.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -121,7 +174,7 @@ export default function App() {
   };
 
   const handleSpendMoney = (amount: number): boolean => {
-    if (amount <= 0) return true;
+    if (amount <= 0 || profile.unlimitedMoney) return true;
     if (profile.money < amount) return false;
     setProfile((prev) => ({ ...prev, money: Math.max(0, prev.money - amount) }));
     return true;
@@ -129,10 +182,10 @@ export default function App() {
 
   const handleBuyCar = (carId: string, price: number): boolean => {
     if (profile.ownedCarIds.includes(carId)) return true;
-    if (profile.money < price) return false;
+    if (!profile.unlimitedMoney && profile.money < price) return false;
     setProfile((prev) => ({
       ...prev,
-      money: Math.max(0, prev.money - price),
+      money: prev.unlimitedMoney ? prev.money : Math.max(0, prev.money - price),
       ownedCarIds: Array.from(new Set([...prev.ownedCarIds, carId])),
     }));
     playCarSelectSound(settings.masterVolume, settings.sfxVolume);
@@ -147,6 +200,14 @@ export default function App() {
     playCarSelectSound(settings.masterVolume, settings.sfxVolume);
   };
 
+  const handleUnlockUnlimitedMoney = () => {
+    setProfile((prev) => ({
+      ...prev,
+      unlimitedMoney: true,
+    }));
+    playCarSelectSound(settings.masterVolume, settings.sfxVolume);
+  };
+
   const handleUpdateCustomization = (carId: string, next: CarCustomization) => {
     setCustomizations((prev) => ({
       ...prev,
@@ -157,6 +218,10 @@ export default function App() {
   const handleSelectCar = (carId: string) => {
     setSelectedCarId(carId);
     playCarSelectSound(settings.masterVolume, settings.sfxVolume);
+    if (mpRoom && mpRoom.phase !== 'racing' && profile.ownedCarIds.includes(carId)) {
+      const c = applyCarCustomization(getCarById(carId), getCarCustomization(customizations, carId));
+      mpClientRef.current?.updateCar(carId, c.visual.primaryColor);
+    }
   };
 
   const handleConfirmCar = () => {
@@ -173,10 +238,21 @@ export default function App() {
   };
 
   const handleBack = () => {
-    if (currentPage === 'cars') setCurrentPage('menu');
-    else if (currentPage === 'tracks') setCurrentPage('cars');
+    if (currentPage === 'cars' || currentPage === 'multiplayer') {
+      if (mpRoom) mpClientRef.current?.leaveRoom();
+      setMpInRace(false);
+      setCurrentPage('menu');
+    } else if (currentPage === 'tracks') setCurrentPage('cars');
     else if (currentPage === 'preview') setCurrentPage('tracks');
-    else if (currentPage === 'loading' || currentPage === 'race') setCurrentPage('preview');
+    else if (currentPage === 'loading' || currentPage === 'race') {
+      if (mpInRace) {
+        mpClientRef.current?.returnToLobby();
+        setMpInRace(false);
+        setCurrentPage('multiplayer');
+      } else {
+        setCurrentPage('preview');
+      }
+    }
   };
 
   const globalOverlays = (
@@ -198,9 +274,18 @@ export default function App() {
           settings={settings}
           playerName={profile.name}
           playerMoney={profile.money}
+          unlimitedMoney={Boolean(profile.unlimitedMoney)}
+          onUnlockUnlimitedMoney={handleUnlockUnlimitedMoney}
           onUpdatePlayerName={handleUpdateName}
           onUpdateSettings={setSettings}
-          onPlayRace={() => setCurrentPage('cars')}
+          onPlayRace={() => {
+            setMpInRace(false);
+            setCurrentPage('cars');
+          }}
+          onPlayMultiplayer={() => {
+            mpClientRef.current?.connect();
+            setCurrentPage('multiplayer');
+          }}
         />
         {globalOverlays}
       </>
@@ -208,6 +293,19 @@ export default function App() {
   }
 
   if (currentPage === 'race') {
+    const activeMp =
+      mpInRace && mpRoom && mpSelfId && mpClientRef.current
+        ? {
+            room: mpRoom,
+            selfId: mpSelfId,
+            client: mpClientRef.current,
+            onReturnLobby: () => {
+              mpClientRef.current?.returnToLobby();
+              setMpInRace(false);
+              setCurrentPage('multiplayer');
+            },
+          }
+        : undefined;
     return (
       <>
         <RaceView
@@ -217,9 +315,22 @@ export default function App() {
           selectedTrackId={selectedTrackId}
           laps={laps}
           settings={settings}
+          multiplayer={activeMp}
           onEarnMoney={handleEarnMoney}
-          onSelectTrack={() => setCurrentPage('tracks')}
-          onBackToMenu={() => setCurrentPage('menu')}
+          onSelectTrack={() => {
+            if (mpInRace) {
+              mpClientRef.current?.returnToLobby();
+              setMpInRace(false);
+              setCurrentPage('multiplayer');
+            } else {
+              setCurrentPage('tracks');
+            }
+          }}
+          onBackToMenu={() => {
+            if (mpRoom) mpClientRef.current?.leaveRoom();
+            setMpInRace(false);
+            setCurrentPage('menu');
+          }}
         />
         {globalOverlays}
       </>
@@ -235,6 +346,8 @@ export default function App() {
           onBack={handleBack}
           playerName={profile.name}
           playerMoney={profile.money}
+          unlimitedMoney={Boolean(profile.unlimitedMoney)}
+          onUnlockUnlimitedMoney={handleUnlockUnlimitedMoney}
           selectedCarName={effectiveCar.name}
           selectedTrackName={currentPage === 'cars' ? undefined : selectedTrack.name}
         />
@@ -244,14 +357,34 @@ export default function App() {
             selectedCarId={selectedCarId}
             ownedCarIds={profile.ownedCarIds}
             playerMoney={profile.money}
+            unlimitedMoney={Boolean(profile.unlimitedMoney)}
             customization={activeCustomization}
             cameraSensitivity={settings.cameraSensitivity}
             onSelectCar={handleSelectCar}
             onBuyCar={handleBuyCar}
             onUnlockGodCar={handleUnlockGodCar}
+            onUnlockUnlimitedMoney={handleUnlockUnlimitedMoney}
             onSpendMoney={handleSpendMoney}
             onUpdateCustomization={handleUpdateCustomization}
             onConfirmCar={handleConfirmCar}
+            multiplayer={
+              mpRoom && mpRoom.phase === 'garage' && mpSelfId && mpClientRef.current
+                ? {
+                    room: mpRoom,
+                    selfId: mpSelfId,
+                    onToggleReady: (ready) => {
+                      const c = applyCarCustomization(
+                        getCarById(selectedCarId),
+                        getCarCustomization(customizations, selectedCarId)
+                      );
+                      mpClientRef.current?.updateCar(selectedCarId, c.visual.primaryColor);
+                      mpClientRef.current?.setReady(ready);
+                    },
+                    onSelectTrack: (trackId) => mpClientRef.current?.setTrack(trackId),
+                    onSelectLaps: (nextLaps) => mpClientRef.current?.setLaps(nextLaps),
+                  }
+                : undefined
+            }
           />
         )}
 
@@ -261,6 +394,23 @@ export default function App() {
             cameraSensitivity={settings.cameraSensitivity}
             onSelectTrack={setSelectedTrackId}
             onContinueToPreview={() => setCurrentPage('preview')}
+          />
+        )}
+
+        {currentPage === 'multiplayer' && mpClientRef.current && (
+          <MultiplayerLobby
+            client={mpClientRef.current}
+            room={mpRoom}
+            selfId={mpSelfId}
+            connected={mpConnected}
+            playerName={profile.name}
+            ownedCarIds={profile.ownedCarIds}
+            selectedCarId={selectedCarId}
+            selectedCarColor={effectiveCar.visual.primaryColor}
+            defaultTrackId={selectedTrackId}
+            defaultLaps={laps}
+            onSelectCarId={setSelectedCarId}
+            onBackToMenu={handleBack}
           />
         )}
 

@@ -650,6 +650,7 @@ export class RaceAudio {
 
       this.initialized = true;
       this.setEngineProfile(this.profileId);
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
       void this.loadCrashBuffers();
     } catch {
       // ignore audio initialization failures
@@ -682,9 +683,9 @@ export class RaceAudio {
   public setVolume(masterPct: number, sfxPct: number): void {
     const m = Math.max(0, Math.min(1, masterPct / 100));
     const s = Math.max(0, Math.min(1, sfxPct / 100));
-    this.volumeScale = m * s * 0.92;
+    this.volumeScale = m * s;
     if (this.masterGain && this.ctx && !this.muted) {
-      this.masterGain.gain.setTargetAtTime(this.volumeScale, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(this.volumeScale, this.ctx.currentTime, 0.03);
     }
   }
 
@@ -704,6 +705,7 @@ export class RaceAudio {
    */
   public playBackfire(strength = 1): void {
     if (!this.ctx || !this.dryBus || !this.wetBus || !this.noiseBuffer || this.muted) return;
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
     const now = this.ctx.currentTime;
     const vol = Math.min(0.45, this.profile.backfireGain * strength);
 
@@ -746,6 +748,7 @@ export class RaceAudio {
   public playTurboFlutter(intensity = 1): void {
     if (!this.ctx || !this.dryBus || !this.wetBus || !this.noiseBuffer || this.muted) return;
     if (!this.profile.hasTurbo) return;
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
     const nowMs = performance.now();
     if (nowMs - this.lastFlutterAt < 380) return;
     this.lastFlutterAt = nowMs;
@@ -822,6 +825,10 @@ export class RaceAudio {
       return;
     }
 
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+    }
+
     const now = this.ctx.currentTime;
     if (!frame.active) {
       this.engineGain.gain.setTargetAtTime(0, now, 0.08);
@@ -891,8 +898,8 @@ export class RaceAudio {
       0.04
     );
 
-    const engineVol = (0.08 + speedRatio * 0.085 + rpm * 0.03) * (frame.inTunnel ? 1.18 : 1.0);
-    this.engineGain.gain.setTargetAtTime(engineVol, now, 0.048);
+    const engineVol = (0.18 + speedRatio * 0.18 + rpm * 0.06) * (frame.inTunnel ? 1.2 : 1.0);
+    this.engineGain.gain.setTargetAtTime(engineVol, now, 0.042);
 
     // Exhaust burble / V8 chop modulation stronger at low-mid RPM
     if (this.burbleGain) {
@@ -988,6 +995,7 @@ export class RaceAudio {
     vol = 0.11
   ): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -1034,6 +1042,7 @@ export class RaceAudio {
    */
   public playCrash(intensity = 0.75): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
     const nowMs = performance.now();
     if (nowMs - this.lastCrashAt < 95) return;
     this.lastCrashAt = nowMs;

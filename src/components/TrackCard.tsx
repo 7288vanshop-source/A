@@ -1,4 +1,5 @@
-import { MapPin, Route } from 'lucide-react';
+import { MapPin, Route, Trophy } from 'lucide-react';
+import { formatMoney } from '../game/playerProfile';
 import { TrackSpec } from '../game/types';
 
 interface TrackCardProps {
@@ -54,15 +55,16 @@ export function TrackCard({
       {/* Dark Gradient Overlay for high-contrast legibility */}
       <div className="absolute inset-0 bg-gradient-to-t from-[#05080f] via-[#05080f]/35 to-[#05080f]/25" />
 
-      {/* Top Row: Difficulty & Time of Day */}
+      {/* Top Row: Difficulty & 1st-Place Prize */}
       <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
         <span
           className={`text-[9px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 ${DIFF_COLORS[track.difficulty]}`}
         >
           {track.difficulty}
         </span>
-        <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 bg-[rgba(5,8,15,0.72)] border border-white/15 text-slate-200">
-          {track.biome} · {track.timeOfDay}
+        <span className="inline-flex items-center gap-1 text-[9px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 bg-emerald-500/90 text-slate-950 tabular-nums">
+          <Trophy className="w-2.5 h-2.5 shrink-0" />
+          1ST {formatMoney(track.firstPlacePrize)}
         </span>
       </div>
 

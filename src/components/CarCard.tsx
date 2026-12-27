@@ -51,11 +51,14 @@ export function CarSilhouetteSvg({ car, className = 'w-full h-11' }: { car: CarE
 export function CarCard({ car, selected, owned = true, onSelect, variant = 'horizontal' }: CarCardProps) {
   const isGod = Boolean(car.visual.isGodCar || car.category === 'GOD');
 
+  const priceText = car.requiresCode ? 'CODE' : car.price > 0 ? formatMoney(car.price) : 'FREE';
   const statusLabel = owned
-    ? 'OWNED'
+    ? car.price > 0
+      ? `OWNED · ${formatMoney(car.price)}`
+      : 'OWNED · FREE'
     : car.requiresCode
       ? 'LOCKED'
-      : formatMoney(car.price);
+      : priceText;
 
   if (variant === 'vertical') {
     return (

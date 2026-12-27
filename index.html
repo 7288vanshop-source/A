@@ -18,9 +18,21 @@
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
     <script>
+      if ('caches' in window) {
+        caches.delete('pv-offline-v1').catch(function () {});
+      }
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        var hadController = Boolean(navigator.serviceWorker.controller);
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (hadController && !sessionStorage.getItem('pv_sw_reloaded_v2')) {
+            sessionStorage.setItem('pv_sw_reloaded_v2', '1');
+            window.location.reload();
+          }
+        });
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/sw.js').catch(function () {});
+          navigator.serviceWorker.register('/sw.js').then(function (reg) {
+            reg.update().catch(function () {});
+          }).catch(function () {});
         });
       }
     </script>

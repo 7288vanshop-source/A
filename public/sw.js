@@ -1,9 +1,9 @@
-const CACHE_NAME = 'pv-offline-v1';
+const CACHE_NAME = 'pv-offline-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['/', '/index.html', '/manifest.json']).catch(() => {}))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(['/manifest.json']).catch(() => {}))
   );
 });
 
@@ -21,19 +21,39 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws')) return;
 
+  // Heavy static media stays cache-first for fast offline loading
+  const isMedia = url.pathname.startsWith('/assets/');
+  if (isMedia) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req)
+          .then((res) => {
+            if (res && res.status === 200) {
+              const copy = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy).catch(() => {}));
+            }
+            return res;
+          })
+          .catch(() => cached);
+      })
+    );
+    return;
+  }
+
+  // App code & HTML use network-first so new updates always appear immediately,
+  // falling back to the cached copy when offline.
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy).catch(() => {}));
-          }
-          return res;
-        })
-        .catch(() => cached || caches.match('/index.html'));
-    })
+    fetch(req)
+      .then((res) => {
+        if (res && res.status === 200) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy).catch(() => {}));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req).then((cached) => cached || caches.match('/index.html')))
   );
 });

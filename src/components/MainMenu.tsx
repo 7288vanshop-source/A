@@ -1,15 +1,18 @@
-import { DollarSign, Info, Pencil, Play, Settings, X } from 'lucide-react';
+import { Info, Pencil, Play, Settings, Users, X } from 'lucide-react';
 import { useState } from 'react';
-import { formatMoney } from '../game/playerProfile';
 import { GameSettings, GraphicsQuality } from '../game/types';
+import { MoneyBalanceControl } from './MoneyCodeModal';
 
 interface MainMenuProps {
   settings: GameSettings;
   playerName: string;
   playerMoney: number;
+  unlimitedMoney?: boolean;
+  onUnlockUnlimitedMoney: () => void;
   onUpdatePlayerName: (name: string) => void;
   onUpdateSettings: (next: GameSettings) => void;
   onPlayRace: () => void;
+  onPlayMultiplayer: () => void;
 }
 
 const QUALITY_OPTIONS: GraphicsQuality[] = ['low', 'medium', 'high', 'ultra'];
@@ -23,9 +26,12 @@ export function MainMenu({
   settings,
   playerName,
   playerMoney,
+  unlimitedMoney = false,
+  onUnlockUnlimitedMoney,
   onUpdatePlayerName,
   onUpdateSettings,
   onPlayRace,
+  onPlayMultiplayer,
 }: MainMenuProps) {
   const [modal, setModal] = useState<'none' | 'settings' | 'about'>('none');
   const [editingName, setEditingName] = useState(false);
@@ -73,10 +79,11 @@ export function MainMenu({
           </div>
 
           <div className="flex flex-col items-end gap-2 shrink-0">
-            <div className="flex items-center gap-2 bg-[rgba(6,10,18,0.72)] border border-emerald-400/35 px-3 py-1.5 font-mono text-xs sm:text-sm font-bold text-emerald-300 tabular-nums">
-              <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
-              {formatMoney(playerMoney).replace('$', '')}
-            </div>
+            <MoneyBalanceControl
+              money={playerMoney}
+              unlimitedMoney={unlimitedMoney}
+              onUnlockUnlimitedMoney={onUnlockUnlimitedMoney}
+            />
             <div className="flex items-center gap-1.5 bg-[rgba(6,10,18,0.72)] border border-white/15 px-2.5 py-1 font-mono text-[11px] text-slate-200">
               {editingName ? (
                 <form
@@ -121,22 +128,39 @@ export function MainMenu({
 
         {/* Bottom Horizontal Menu Strip */}
         <div className="flex flex-col gap-3 sm:gap-4 [@media(max-height:500px)]:gap-2">
-          <div data-ls="menu-grid" className="grid grid-cols-1 landscape:grid-cols-3 sm:grid-cols-3 gap-2.5 sm:gap-3 max-w-3xl xl:max-w-4xl 2xl:max-w-5xl">
+          <div data-ls="menu-grid" className="grid grid-cols-1 landscape:grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 max-w-5xl 2xl:max-w-6xl">
             <button
               type="button"
               onClick={onPlayRace}
               data-ls="menu-btn"
-              className="group relative h-14 sm:h-20 [@media(max-height:500px)]:h-14 px-4 sm:px-6 flex items-center justify-between bg-amber-400 hover:bg-amber-300 text-slate-950 transition-all cursor-pointer border-2 border-amber-300 shadow-[0_0_32px_rgba(251,191,36,0.3)]"
+              className="group relative h-14 sm:h-20 [@media(max-height:500px)]:h-14 px-4 sm:px-5 flex items-center justify-between bg-amber-400 hover:bg-amber-300 text-slate-950 transition-all cursor-pointer border-2 border-amber-300 shadow-[0_0_32px_rgba(251,191,36,0.3)]"
             >
               <div className="text-left min-w-0">
-                <div className="font-display italic font-bold text-lg sm:text-2xl [@media(max-height:500px)]:text-lg tracking-wider leading-none whitespace-nowrap">
+                <div className="font-display italic font-bold text-lg sm:text-xl [@media(max-height:500px)]:text-lg tracking-wider leading-none whitespace-nowrap">
                   PLAY RACE
                 </div>
                 <div className="text-[10px] font-mono font-semibold tracking-widest uppercase text-slate-900/75 mt-1 truncate">
-                  Select Car & Circuit
+                  Solo Race
                 </div>
               </div>
               <Play className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 fill-current transition-transform group-hover:translate-x-1" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onPlayMultiplayer}
+              data-ls="menu-btn"
+              className="group relative h-14 sm:h-20 [@media(max-height:500px)]:h-14 px-4 sm:px-5 flex items-center justify-between bg-cyan-400 hover:bg-cyan-300 text-slate-950 transition-all cursor-pointer border-2 border-cyan-200 shadow-[0_0_28px_rgba(34,211,238,0.3)]"
+            >
+              <div className="text-left min-w-0">
+                <div className="font-display italic font-bold text-base sm:text-lg [@media(max-height:500px)]:text-base tracking-wider leading-none whitespace-nowrap">
+                  PLAY WITH FRIEND
+                </div>
+                <div className="text-[10px] font-mono font-semibold tracking-widest uppercase text-slate-900/75 mt-1 truncate">
+                  2–6 Player Room
+                </div>
+              </div>
+              <Users className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 transition-transform group-hover:scale-110" />
             </button>
 
             <button

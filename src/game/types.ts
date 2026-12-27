@@ -58,6 +58,7 @@ export interface TrackSpec {
   roadSurface: RoadSurface;
   roadWidth: number;
   difficulty: TrackDifficulty;
+  firstPlacePrize: number;
   terrainHeight: number;
   fogDensity: number;
   lightIntensity: number;
@@ -94,7 +95,7 @@ export interface BuiltTrackSummary {
   stats: BuiltTrackStats;
 }
 
-export type PageId = 'menu' | 'cars' | 'tracks' | 'preview' | 'loading' | 'race';
+export type PageId = 'menu' | 'cars' | 'tracks' | 'preview' | 'loading' | 'race' | 'multiplayer';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
 

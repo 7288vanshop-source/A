@@ -1,4 +1,4 @@
-import { Check, CircleDot, Lightbulb, Lock, Palette, ShoppingCart, Sparkles, Wind, Wrench } from 'lucide-react';
+import { Check, CircleDot, Crown, Lightbulb, Lock, Map as MapIcon, Palette, ShoppingCart, Sparkles, UserCheck, Users, Wind, Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   ACCENT_COST,
@@ -19,22 +19,36 @@ import {
 } from '../game/carCustomization';
 import { CAR_CATEGORIES, CARS, getCarById } from '../game/cars';
 import { CarCategory, SpoilerStyleOption, WheelStyleOption } from '../game/carTypes';
+import { MultiplayerRoom } from '../game/multiplayerTypes';
 import { formatMoney, verifySecretUnlockCode } from '../game/playerProfile';
+import { TRACKS } from '../game/tracks';
 import { CarCard } from './CarCard';
 import { CarPreview3D } from './CarPreview3D';
+import { MoneyBalanceControl } from './MoneyCodeModal';
+
+interface CarSelectionMultiplayer {
+  room: MultiplayerRoom;
+  selfId: string;
+  onToggleReady: (ready: boolean) => void;
+  onSelectTrack: (trackId: string) => void;
+  onSelectLaps: (laps: number) => void;
+}
 
 interface CarSelectionProps {
   selectedCarId: string;
   ownedCarIds: string[];
   playerMoney: number;
+  unlimitedMoney?: boolean;
   customization: CarCustomization;
   cameraSensitivity: number;
   onSelectCar: (id: string) => void;
   onBuyCar: (carId: string, price: number) => boolean;
   onUnlockGodCar: (carId: string) => void;
+  onUnlockUnlimitedMoney: () => void;
   onSpendMoney: (amount: number) => boolean;
   onUpdateCustomization: (carId: string, next: CarCustomization) => void;
   onConfirmCar: () => void;
+  multiplayer?: CarSelectionMultiplayer;
 }
 
 type ColorTarget = 'primaryColor' | 'accentColor' | 'caliperColor';
@@ -57,15 +71,25 @@ export function CarSelection({
   selectedCarId,
   ownedCarIds,
   playerMoney,
+  unlimitedMoney = false,
   customization,
   cameraSensitivity,
   onSelectCar,
   onBuyCar,
   onUnlockGodCar,
+  onUnlockUnlimitedMoney,
   onSpendMoney,
   onUpdateCustomization,
   onConfirmCar,
+  multiplayer,
 }: CarSelectionProps) {
+  const effectiveMoney = unlimitedMoney ? Number.POSITIVE_INFINITY : playerMoney;
+  const mpMe = multiplayer?.room.players.find((p) => p.id === multiplayer.selfId) ?? null;
+  const mpIsHost = Boolean(multiplayer && multiplayer.room.hostId === multiplayer.selfId);
+  const mpReadyCount = multiplayer ? multiplayer.room.players.filter((p) => p.ready).length : 0;
+  const mpActiveTrack = multiplayer
+    ? TRACKS.find((t) => t.id === multiplayer.room.trackId) ?? TRACKS[0]
+    : null;
   const [category, setCategory] = useState<'All' | CarCategory>('All');
   const [bottomTab, setBottomTab] = useState<DockTab>('upgrades');
   const [colorTarget, setColorTarget] = useState<ColorTarget>('primaryColor');
@@ -319,17 +343,100 @@ export function CarSelection({
   };
 
   return (
-    <div data-ls="car-layout" className="flex-1 min-h-0 flex flex-col landscape:flex-row lg:flex-row bg-[#060a12] animate-page-enter overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
+    <div data-ls="car-layout" className="flex-1 min-h-0 flex flex-col bg-[#060a12] animate-page-enter overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
+      {multiplayer && mpActiveTrack && (
+        <div className="shrink-0 z-20 bg-[rgba(8,14,26,0.98)] border-b border-cyan-400/40 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-amber-400/20 border border-amber-400/50 font-mono text-[10px] font-bold text-amber-300 uppercase">
+              <Users className="w-3 h-3" />
+              ROOM {multiplayer.room.code}
+            </span>
+            <span className="font-mono text-[10px] font-bold text-emerald-300 uppercase tabular-nums">
+              {mpReadyCount}/{multiplayer.room.players.length} READY
+            </span>
+            <div className="flex items-center gap-1 overflow-x-auto max-w-full">
+              {multiplayer.room.players.map((p) => (
+                <span
+                  key={p.id}
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-mono border whitespace-nowrap ${
+                    p.ready
+                      ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                      : 'bg-white/[0.04] border-white/15 text-slate-300'
+                  }`}
+                >
+                  {p.isHost && <Crown className="w-2.5 h-2.5 text-amber-400" />}
+                  {p.name}
+                  <span className={p.ready ? 'text-emerald-300 font-bold' : 'text-slate-500'}>
+                    {p.ready ? '✓' : '…'}
+                  </span>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <div className="inline-flex items-center gap-1.5 text-[10px] font-mono text-cyan-300">
+              <MapIcon className="w-3.5 h-3.5 shrink-0" />
+              {mpIsHost ? (
+                <select
+                  value={multiplayer.room.trackId}
+                  onChange={(e) => multiplayer.onSelectTrack(e.target.value)}
+                  aria-label="Choose circuit"
+                  className="h-7 px-2 bg-slate-950 border border-cyan-400/50 text-[11px] font-mono text-white outline-none cursor-pointer"
+                >
+                  {TRACKS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      [{t.difficulty}] {t.name} · {formatMoney(t.firstPlacePrize)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="px-2 py-0.5 bg-white/[0.05] border border-white/15 text-white">
+                  {mpActiveTrack.name} ({mpActiveTrack.difficulty})
+                </span>
+              )}
+            </div>
+
+            {mpIsHost ? (
+              <div className="flex items-center gap-0.5 border border-white/15">
+                {[1, 2, 3, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => multiplayer.onSelectLaps(n)}
+                    className={`w-6 h-7 text-[10px] font-mono font-bold cursor-pointer ${
+                      multiplayer.room.laps === n
+                        ? 'bg-cyan-400 text-slate-950'
+                        : 'bg-slate-950 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="text-[10px] font-mono text-slate-400">
+                {multiplayer.room.laps} LAPS
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="flex-1 min-h-0 flex flex-col landscape:flex-row lg:flex-row overflow-hidden">
       {/* LEFT SIDEBAR: Category Filter (GOD at very last) + Scrollable Car List */}
       <aside data-ls="car-sidebar" className="w-full landscape:w-[215px] sm:landscape:w-[240px] lg:w-[295px] xl:w-[315px] 2xl:w-[340px] shrink-0 flex flex-col border-b landscape:border-b-0 landscape:border-r lg:border-b-0 lg:border-r border-white/10 bg-[rgba(8,12,22,0.96)] max-h-[190px] landscape:max-h-none lg:max-h-none min-h-0">
         <div className="p-2.5 sm:p-3 [@media(max-height:500px)]:p-2 border-b border-white/10 shrink-0">
-          <div className="flex items-center justify-between mb-1.5 [@media(max-height:500px)]:mb-1">
+          <div className="flex items-center justify-between gap-2 mb-1.5 [@media(max-height:500px)]:mb-1">
             <span className="text-[11px] font-mono tracking-wider text-cyan-400">
               Garage ({filteredCars.length})
             </span>
-            <span className="text-[11px] font-mono font-bold text-emerald-300 tabular-nums">
-              {formatMoney(playerMoney)}
-            </span>
+            <MoneyBalanceControl
+              money={playerMoney}
+              unlimitedMoney={unlimitedMoney}
+              onUnlockUnlimitedMoney={onUnlockUnlimitedMoney}
+              compact
+            />
           </div>
           <div data-ls="car-cats" className="flex flex-wrap landscape:grid landscape:grid-cols-3 lg:grid lg:grid-cols-3 gap-1">
             {CAR_CATEGORIES.map((cat) => {
@@ -417,6 +524,17 @@ export function CarSelection({
 
             <div className="hidden md:flex [@media(max-height:500px)]:hidden items-center gap-4 bg-[rgba(6,10,18,0.72)] border border-white/15 px-4 py-2 font-mono shrink-0">
               <div className="text-right">
+                <div className="text-[10px] text-slate-400">Price</div>
+                <div className={`text-sm font-bold tabular-nums ${isGodCar ? 'text-red-400' : 'text-emerald-300'}`}>
+                  {baseCar.requiresCode && !isOwned
+                    ? 'CODE'
+                    : baseCar.price > 0
+                      ? formatMoney(baseCar.price)
+                      : 'FREE'}
+                </div>
+              </div>
+              <div className="w-px h-7 bg-white/15" />
+              <div className="text-right">
                 <div className="text-[10px] text-slate-400">Speed</div>
                 <div className={`text-sm font-bold tabular-nums ${isGodCar ? 'text-red-400' : 'text-amber-300'}`}>
                   {effectiveCar.specs.topSpeedKmh} km/h
@@ -491,14 +609,29 @@ export function CarSelection({
             {/* Action Area: Buy Car / Secret Code Unlock / Select Car */}
             <div className="flex items-center gap-2">
               {isOwned ? (
-                <button
-                  type="button"
-                  onClick={onConfirmCar}
-                  className="h-9 px-5 flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-display italic font-bold text-sm tracking-wide transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Check className="w-4 h-4 stroke-[2.6]" />
-                  Select Car
-                </button>
+                multiplayer ? (
+                  <button
+                    type="button"
+                    onClick={() => multiplayer.onToggleReady(!mpMe?.ready)}
+                    className={`h-9 px-5 flex items-center justify-center gap-2 font-display italic font-bold text-sm tracking-wide transition-colors cursor-pointer whitespace-nowrap ${
+                      mpMe?.ready
+                        ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                        : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950'
+                    }`}
+                  >
+                    <UserCheck className="w-4 h-4 stroke-[2.5]" />
+                    {mpMe?.ready ? 'READY! (UNREADY)' : mpIsHost ? 'MAP & CAR READY' : 'READY'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onConfirmCar}
+                    className="h-9 px-5 flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-display italic font-bold text-sm tracking-wide transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Check className="w-4 h-4 stroke-[2.6]" />
+                    Select Car
+                  </button>
+                )
               ) : baseCar.requiresCode ? (
                 <form onSubmit={handleUnlockCode} className="flex items-center gap-1.5">
                   <div className="relative">
@@ -533,7 +666,7 @@ export function CarSelection({
                   type="button"
                   onClick={handleBuySelectedCar}
                   className={`h-9 px-4 flex items-center justify-center gap-2 font-display italic font-bold text-xs sm:text-sm tracking-wide transition-colors cursor-pointer whitespace-nowrap ${
-                    playerMoney >= baseCar.price
+                    effectiveMoney >= baseCar.price
                       ? 'bg-emerald-400 hover:bg-emerald-300 text-slate-950'
                       : 'bg-slate-800 border border-white/15 text-slate-400 hover:bg-slate-700'
                   }`}
@@ -553,7 +686,7 @@ export function CarSelection({
                 const statVal = effectiveCar.ratings[item.key];
                 const cost = getUpgradeCost(baseCar, item.key, lvl);
                 const maxed = lvl >= MAX_UPGRADE_LEVEL;
-                const canAfford = isOwned && !maxed && playerMoney >= cost;
+                const canAfford = isOwned && !maxed && effectiveMoney >= cost;
                 return (
                   <div
                     key={item.key}
@@ -799,6 +932,7 @@ export function CarSelection({
             </div>
           )}
         </section>
+      </div>
       </div>
     </div>
   );

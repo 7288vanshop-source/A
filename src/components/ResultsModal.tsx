@@ -4,6 +4,8 @@ import { RaceResultsData } from '../game/types';
 
 interface ResultsModalProps {
   results: RaceResultsData;
+  isMultiplayer?: boolean;
+  onReturnLobby?: () => void;
   onRaceAgain: () => void;
   onHome: () => void;
 }
@@ -22,7 +24,13 @@ function ordinal(n: number): string {
   return 'TH';
 }
 
-export function ResultsModal({ results, onRaceAgain, onHome }: ResultsModalProps) {
+export function ResultsModal({
+  results,
+  isMultiplayer = false,
+  onReturnLobby,
+  onRaceAgain,
+  onHome,
+}: ResultsModalProps) {
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-[rgba(4,7,14,0.78)] p-3 sm:p-4">
       <div className="w-full max-w-lg bg-[rgba(10,16,28,0.96)] border border-white/20 p-4 sm:p-6 flex flex-col gap-3.5 sm:gap-5 max-h-[90dvh] overflow-y-auto">
@@ -141,14 +149,25 @@ export function ResultsModal({ results, onRaceAgain, onHome }: ResultsModalProps
             <Home className="w-4 h-4" />
             HOME
           </button>
-          <button
-            type="button"
-            onClick={onRaceAgain}
-            className="h-11 flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-bold tracking-wider uppercase text-sm transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            Race Again
-          </button>
+          {isMultiplayer && onReturnLobby ? (
+            <button
+              type="button"
+              onClick={onReturnLobby}
+              className="h-11 flex items-center justify-center gap-2 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display font-bold tracking-wider uppercase text-sm transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Back to Lobby
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onRaceAgain}
+              className="h-11 flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-bold tracking-wider uppercase text-sm transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Race Again
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { ChevronLeft } from 'lucide-react';
-import { formatMoney } from '../game/playerProfile';
 import { PageId } from '../game/types';
+import { MoneyBalanceControl } from './MoneyCodeModal';
 
 interface NavigationProps {
   currentPage: PageId;
@@ -8,6 +8,8 @@ interface NavigationProps {
   onBack: () => void;
   playerName?: string;
   playerMoney?: number;
+  unlimitedMoney?: boolean;
+  onUnlockUnlimitedMoney?: () => void;
   selectedCarName?: string;
   selectedTrackName?: string;
 }
@@ -25,6 +27,8 @@ export function Navigation({
   onBack,
   playerName,
   playerMoney,
+  unlimitedMoney = false,
+  onUnlockUnlimitedMoney,
   selectedCarName,
   selectedTrackName,
 }: NavigationProps) {
@@ -73,10 +77,13 @@ export function Navigation({
 
       {/* Driver Money & Active Selection Summary */}
       <div className="flex items-center gap-2.5 sm:gap-3 text-[10px] sm:text-[11px] font-mono text-slate-400 shrink-0">
-        {typeof playerMoney === 'number' && (
-          <div className="px-2 py-0.5 bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 font-bold tabular-nums whitespace-nowrap">
-            {formatMoney(playerMoney)}
-          </div>
+        {typeof playerMoney === 'number' && onUnlockUnlimitedMoney && (
+          <MoneyBalanceControl
+            money={playerMoney}
+            unlimitedMoney={unlimitedMoney}
+            onUnlockUnlimitedMoney={onUnlockUnlimitedMoney}
+            compact
+          />
         )}
         {playerName && (
           <div className="hidden sm:block truncate max-w-[110px] text-amber-300 font-bold">
